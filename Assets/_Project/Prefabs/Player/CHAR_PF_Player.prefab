@@ -462,8 +462,13 @@ MonoBehaviour:
   _inputProvider: {fileID: 3432939826793728204}
   _locomotionController: {fileID: 7482482855676676148}
   _interactor: {fileID: 5463135704799499700}
+  _downedState: {fileID: 5771435480062743233}
   _maxCapacityKg: 30
+  _backBagSpeedPenaltyAtFull: 0.3
+  _heavyBackBagRatio: 0.66
+  _handBagSpeedMultiplier: 0.7
   _maxChargeDuration: 1
+  _quickDropMaxHoldSeconds: 0.2
   _duffleBagPrefab: {fileID: 5815843284099628978, guid: e6fcb1b8b113d5846ba2f627f83a5bff, type: 3}
   _minThrowForce: 4
   _maxThrowForce: 10
@@ -471,6 +476,7 @@ MonoBehaviour:
   _dropSpawnPoint: {fileID: 960240798095504355}
   _dropSpawnPointOffset: {x: 0, y: -0.2, z: 0}
   _wornBagVisual: {fileID: 1966898175740947755}
+  _handBagVisual: {fileID: 2571755875645295680}
   _hasBag:
     _value: 0
     _ownerAuth: 0
@@ -482,6 +488,21 @@ MonoBehaviour:
     _ownerOnly: 0
     _sendIntervalInSeconds: 0
   _currentValue:
+    _value: 0
+    _ownerAuth: 0
+    _ownerOnly: 0
+    _sendIntervalInSeconds: 0
+  _hasHandBag:
+    _value: 0
+    _ownerAuth: 0
+    _ownerOnly: 0
+    _sendIntervalInSeconds: 0
+  _handBagWeight:
+    _value: 0
+    _ownerAuth: 0
+    _ownerOnly: 0
+    _sendIntervalInSeconds: 0
+  _handBagValue:
     _value: 0
     _ownerAuth: 0
     _ownerOnly: 0
@@ -539,6 +560,7 @@ MonoBehaviour:
   _presenter: {fileID: 2088912157696552025}
   _cameraController: {fileID: 1197550716529269032}
   _aimOrigin: {fileID: 960240798095504355}
+  _bagController: {fileID: 0}
   _defaultMainWeapon: {fileID: 11400000, guid: f6da18507d0e1a74e9315f34b891526d, type: 2}
   _defaultSecondaryWeapon: {fileID: 11400000, guid: 698bb7cee5b1a4b4d8e4a7c815ed608e, type: 2}
   _defaultMainAttachments: []
@@ -1151,6 +1173,96 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.6
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &2571755875645295680
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8369656633966284011}
+  - component: {fileID: 1849087475724285626}
+  - component: {fileID: 7366956968306758252}
+  m_Layer: 7
+  m_Name: Hand_Bag_Visual
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!4 &8369656633966284011
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2571755875645295680}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.00000059271156, y: 0.70710677, z: -0.7071067, w: -0.00000041210902}
+  m_LocalPosition: {x: -0.000000037574516, y: 0.000000056028355, z: 0.22000007}
+  m_LocalScale: {x: 0.57136846, y: 0.19418527, z: 0.21841805}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8194534782590479226}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: -12.995}
+--- !u!33 &1849087475724285626
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2571755875645295680}
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &7366956968306758252
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2571755875645295680}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: f961abd46da3c714f900853348237ffd, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &2579901062761265217
 GameObject:
   m_ObjectHideFlags: 0
@@ -2350,6 +2462,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 3baa765273657624085216f41bf475cf, type: 3}
       insertIndex: -1
       addedObject: {fileID: 5211099036700233218}
+    - targetCorrespondingSourceObject: {fileID: 6502182839619065283, guid: 3baa765273657624085216f41bf475cf, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8369656633966284011}
     - targetCorrespondingSourceObject: {fileID: 1852576806548013000, guid: 3baa765273657624085216f41bf475cf, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2599227208588873601}

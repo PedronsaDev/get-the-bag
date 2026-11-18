@@ -7,6 +7,7 @@ using Project.Logging;
 using Project.Player.FPSCamera;
 using Project.Player.Input;
 using Project.Player.Locomotion;
+using Project.Player.Loot;
 using PurrNet;
 using UnityEngine;
 
@@ -21,6 +22,7 @@ public class PlayerWeaponController : NetworkBehaviour
     [SerializeField] private PlayerWeaponPresenter _presenter;
     [SerializeField] private FPSCameraController _cameraController;
     [SerializeField] private Transform _aimOrigin;
+    [SerializeField] private PlayerDuffleBagController _bagController;
 
     [Header("Default Weapons (Optional)")]
     [SerializeField] private WeaponDefinition _defaultMainWeapon;
@@ -62,6 +64,7 @@ public class PlayerWeaponController : NetworkBehaviour
         if (!_presenter) _presenter = GetComponentInChildren<PlayerWeaponPresenter>(true);
         if (!_downedState) _downedState = GetComponent<PlayerDownedState>();
         if (!_cameraController) _cameraController = GetComponentInChildren<FPSCameraController>(true);
+        if (!_bagController) _bagController = GetComponent<PlayerDuffleBagController>();
     }
 
     protected override void OnSpawned()
@@ -123,7 +126,7 @@ public class PlayerWeaponController : NetworkBehaviour
         if (_presenter) _presenter.SetMoveInput(CanAct ? input.MoveVector : Vector2.zero);
         var movingFast = _locomotionController &&
                          (_locomotionController.State.IsSprinting || _locomotionController.State.IsSliding);
-        if (_presenter) _presenter.SetAimHeld(input.AimHeld && CanAct && !movingFast);
+        if (_presenter) _presenter.SetAimHeld(input.AimHeld && CanAct && !movingFast && !IsCarryingHandBag);
 
         if (input.WeaponSlotPressed == 1)
         {
@@ -155,6 +158,19 @@ public class PlayerWeaponController : NetworkBehaviour
     }
 
     private bool CanAct => !_downedState || (!_downedState.IsDowned && !_downedState.IsDead);
+
+    // A bag in the off-hand leaves one hand for the weapon: no aiming down sights, and only one-handed weapons fire.
+    private bool IsCarryingHandBag => _bagController && _bagController.HasHandBag;
+
+    private bool HandBagBlocksActiveWeapon
+    {
+        get
+        {
+            var weapon = ActiveWeapon;
+            if (!IsCarryingHandBag || weapon == null) return false;
+            return weapon.Definition.Category is not (WeaponCategory.Pistol or WeaponCategory.Melee);
+        }
+    }
 
     private RuntimeWeapon ActiveWeapon => ConfirmedState.ActiveSlot switch
     {
@@ -285,7 +301,7 @@ public class PlayerWeaponController : NetworkBehaviour
         if (!ValidAim(direction))
             return;
 
-        if (!CanAct || ConfirmedState.Action != WeaponActionState.Idle)
+        if (!CanAct || ConfirmedState.Action != WeaponActionState.Idle || HandBagBlocksActiveWeapon)
         {
             _triggerBlockedUntilRelease = true;
             weapon.FireStrategy.Reset(requireRelease: true);
@@ -349,7 +365,7 @@ public class PlayerWeaponController : NetworkBehaviour
     private void TryFireServer(double now)
     {
         var weapon = ActiveWeapon;
-        if (weapon == null || !CanAct || ConfirmedState.Action != WeaponActionState.Idle ||
+        if (weapon == null || !CanAct || ConfirmedState.Action != WeaponActionState.Idle || HandBagBlocksActiveWeapon ||
             !ValidAim(_serverAim) || !weapon.TryFire(now)) return;
         var shot = _hitscan.Execute(weapon.Definition, weapon.ResolvedStats, transform, owner, GetServerAimOrigin(), _serverAim);
         shot.Slot = ConfirmedState.ActiveSlot;

@@ -92,6 +92,12 @@ public class DataPersistenceManager : MonoBehaviour
         InitializeSelectedProfileId();
     }
 
+    // Registered objects receive the data as soon as it loads; ones that register later get it in Register.
+    private void Start()
+    {
+        if (_instance == this) LoadGame();
+    }
+
     public void Register(IDataPersistence persistenceObj)
     {
         if (persistenceObj == null) return;

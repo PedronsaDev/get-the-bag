@@ -17,6 +17,31 @@ public struct DuffleBagItemEntry
     }
 }
 
+public static class DuffleBagItems
+{
+    public static void Merge(List<DuffleBagItemEntry> into, DuffleBagItemEntry entry)
+    {
+        for (int i = 0; i < into.Count; i++)
+        {
+            if (!string.Equals(into[i].ItemId, entry.ItemId, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var existing = into[i];
+            existing.Quantity += entry.Quantity;
+            into[i] = existing;
+            return;
+        }
+
+        into.Add(entry);
+    }
+
+    public static void MergeAll(List<DuffleBagItemEntry> into, IReadOnlyList<DuffleBagItemEntry> entries)
+    {
+        if (entries == null) return;
+        for (int i = 0; i < entries.Count; i++) Merge(into, entries[i]);
+    }
+}
+
 [Serializable]
 public struct DuffleBagSnapshot
 {

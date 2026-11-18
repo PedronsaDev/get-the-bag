@@ -148,11 +148,6 @@ public class ExtractionZone : NetworkBehaviour
             }
         }
 
-        foreach (var id in extractedPlayers)
-        {
-            ApplyExtractionToPlayerServer(id);
-        }
-        
         RpcBroadcastExtractionResults(extractedPlayers.ToArray(), leftBehindPlayers.ToArray());
 
         if (RaidManager.Instance)
@@ -164,14 +159,6 @@ public class ExtractionZone : NetworkBehaviour
         AppLog.Log(LogChannel.Match, $"[ExfilZone] Exfil countdown complete. {extractedPlayers.Count} extracted, {leftBehindPlayers.Count} left behind.");
     }
 
-    private void ApplyExtractionToPlayerServer(PlayerID playerID)
-    {
-        if (PlayerIdentifier.TryGetPlayer(playerID, out var player))
-        {
-            // TODO: make the player invulnerable while extracting.
-        }
-    }
-    
     [ObserversRpc]
     private void RpcBroadcastExtractionResults(PlayerID[] extracted, PlayerID[] leftBehind)
     {

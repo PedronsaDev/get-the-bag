@@ -77,7 +77,7 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
 
         if (interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
         {
-            return !carrier.HasBag;
+            return carrier.CanTakeBag;
         }
 
         return false;
@@ -87,8 +87,8 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
     {
         if (interactor != null && interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
         {
-            if (carrier.HasBag)
-                return "Already carrying a duffle bag";
+            if (!carrier.CanTakeBag)
+                return "Hands full";
         }
 
         return null;
@@ -106,14 +106,7 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         else
         {
             if (interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
-            {
-                if (!carrier.HasBag)
-                {
-                    _isClaimed = true;
-                    carrier.EquipBag(_snapshot);
-                    SafeDespawn();
-                }
-            }
+                TryGiveTo(carrier);
         }
     }
 
@@ -134,14 +127,35 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         }
 
         if (senderPlayer && senderPlayer.TryGetComponent(out IDuffleBagCarrier carrier))
+            TryGiveTo(carrier);
+        else
+            _isClaimed = false;
+    }
+
+    private void TryGiveTo(IDuffleBagCarrier carrier)
+    {
+        if (!carrier.TryTakeBag(_snapshot))
         {
-            if (!carrier.HasBag)
-            {
-                _isClaimed = true;
-                carrier.EquipBag(_snapshot);
-                SafeDespawn();
-            }
+            _isClaimed = false;
+            return;
         }
+
+        _isClaimed = true;
+        SafeDespawn();
+    }
+
+    public bool IsResting(float maxSpeed) =>
+        !_rigidbody || _rigidbody.IsSleeping() || _rigidbody.linearVelocity.sqrMagnitude <= maxSpeed * maxSpeed;
+
+    public bool TryTakeForSecuring(out DuffleBagSnapshot snapshot)
+    {
+        snapshot = _snapshot;
+        bool hasAuthority = isServer || !isSpawned;
+        if (!hasAuthority || _isClaimed) return false;
+
+        _isClaimed = true;
+        SafeDespawn();
+        return true;
     }
 
     public void OnHoverEnter(IPlayerInteractor interactor)

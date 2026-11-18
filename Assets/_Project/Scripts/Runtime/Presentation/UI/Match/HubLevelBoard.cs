@@ -1,5 +1,6 @@
 using System.Text;
 using Project.Match;
+using Project.Player.Profile;
 using TMPro;
 using UnityEngine;
 
@@ -17,6 +18,7 @@ public class HubLevelBoard : MonoBehaviour
     private int _lastTotal = -1;
     private int _lastInZone = -1;
     private int _lastZoneTotal = -1;
+    private int _lastBank = -2;
 
     private void Awake()
     {
@@ -38,11 +40,15 @@ public class HubLevelBoard : MonoBehaviour
         var zone = launcher ? launcher.DeployZone : null;
         int inZone = zone ? zone.PlayersInsideCount.value : 0;
         int zoneTotal = zone ? zone.TotalRequiredCount.value : 0;
+        var profile = PlayerProfileManager.Instance;
+        int bank = profile ? profile.Scrip : -1;
 
         if (state == _lastState && seconds == _lastSeconds && level == _lastLevel &&
             readyCount == _lastReady && total == _lastTotal &&
-            inZone == _lastInZone && zoneTotal == _lastZoneTotal)
+            inZone == _lastInZone && zoneTotal == _lastZoneTotal && bank == _lastBank)
             return;
+
+        _lastBank = bank;
 
         _lastState = state;
         _lastSeconds = seconds;
@@ -76,6 +82,9 @@ public class HubLevelBoard : MonoBehaviour
 
         if (ready)
             _sb.Append("\nReady ").Append(readyCount).Append('/').Append(total);
+
+        if (bank >= 0)
+            _sb.Append("\n\nYOUR BANK  $").Append(bank.ToString("N0"));
 
         _text.text = _sb.ToString();
     }

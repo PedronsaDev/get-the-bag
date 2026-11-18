@@ -2,6 +2,7 @@ using System.Text;
 using Project.Content;
 using Project.Logging;
 using Project.Match;
+using Project.Player.Profile;
 using PurrNet;
 using TMPro;
 using UnityEngine;
@@ -116,11 +117,12 @@ public class RaidResultsUI : MonoBehaviour
         SetText(_outcomeText, hasPlayer ? HeaderFor(results.Outcome, me.Extracted) : _noDataHeader);
         if (hasPlayer)
         {
-            SetText(_itemsText, BuildItemsText(me));
-            SetText(_runValueText, me.Extracted ? $"TAKE  ${me.RunValue:N0}" : $"TAKE  ${me.RunValue:N0}  LOST");
+            bool crewGotOut = results.CrewPayout > 0 || results.Outcome == RaidOutcome.Extracted;
+            SetText(_itemsText, BuildItemsText(results, crewGotOut));
+            SetText(_runValueText, BuildTakeText(results, crewGotOut));
             SetText(_summaryText, BuildSummaryText(results));
-            SetText(_bonusText, BuildBonusText(me));
-            SetText(_bankedText, $"BANKED  ${me.BankedTotal:N0}");
+            SetText(_bonusText, BuildBonusText(results));
+            SetText(_bankedText, BuildBankedText(me));
         }
 
         _shownReturnSeconds = -1;
@@ -137,17 +139,19 @@ public class RaidResultsUI : MonoBehaviour
         _ => _noDataHeader
     };
 
-    private static string BuildItemsText(RaidPlayerResult me)
+    private static string BuildItemsText(RaidResults results, bool crewGotOut)
     {
-        int count = me.ItemIds?.Length ?? 0;
-        if (count == 0) return "HAUL\nEmpty bag";
+        int count = results.HaulItemIds?.Length ?? 0;
+        if (count == 0) return "HAUL\nNothing";
 
-        var sb = new StringBuilder(me.Extracted ? "HAUL\n" : "HAUL (lost)\n");
+        var sb = new StringBuilder(crewGotOut ? "HAUL\n" : "HAUL (lost)\n");
         var registry = GameContent.LootRegistry;
         for (int i = 0; i < count; i++)
         {
-            string id = me.ItemIds[i];
-            int quantity = me.ItemQuantities != null && i < me.ItemQuantities.Length ? me.ItemQuantities[i] : 1;
+            string id = results.HaulItemIds[i];
+            int quantity = results.HaulItemQuantities != null && i < results.HaulItemQuantities.Length
+                ? results.HaulItemQuantities[i]
+                : 1;
 
             string name = id;
             int value = 0;
@@ -163,6 +167,12 @@ public class RaidResultsUI : MonoBehaviour
         return sb.ToString().TrimEnd();
     }
 
+    private static string BuildTakeText(RaidResults results, bool crewGotOut)
+    {
+        string take = crewGotOut ? $"CREW TAKE  ${results.HaulValue:N0}" : $"CREW TAKE  ${results.HaulValue:N0}  LOST";
+        return $"{take}\nBags secured {results.BagsSecured}   Bags lost {results.BagsLost}";
+    }
+
     private string BuildSummaryText(RaidResults results)
     {
         if (results.Stealth)
@@ -172,11 +182,19 @@ public class RaidResultsUI : MonoBehaviour
                $"Assaults survived {results.AssaultsReached}   Civilians killed {results.CivilianKills}";
     }
 
-    private static string BuildBonusText(RaidPlayerResult me)
+    private static string BuildBonusText(RaidResults results)
     {
-        if (me.StealthBonus > 0) return $"Stealth bonus  +${me.StealthBonus:N0}";
-        if (me.CivilianPenalty > 0) return $"Civilian penalty  -${me.CivilianPenalty:N0}";
+        if (results.StealthBonus > 0) return $"Stealth bonus  +${results.StealthBonus:N0}";
+        if (results.CivilianPenalty > 0) return $"Civilian penalty  -${results.CivilianPenalty:N0}";
         return string.Empty;
+    }
+
+    // RaidManager deposits the share into the local profile before this panel is filled.
+    private static string BuildBankedText(RaidPlayerResult me)
+    {
+        string share = me.Extracted ? $"YOUR SHARE  ${me.Share:N0}" : "YOUR SHARE  $0  (left behind)";
+        var profile = PlayerProfileManager.Instance;
+        return profile ? $"{share}   TOTAL  ${profile.Scrip:N0}" : share;
     }
 
     private string AlarmReasonText(byte reason)

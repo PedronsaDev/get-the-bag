@@ -92,9 +92,10 @@ public static class ResultsScreenSetup
 
         if (value == 0 && itemCount > 0) value = 12450;
 
+        // Previews a crew of two; when the local player is left behind the other one got out.
         bool stealth = alarmReason == 255;
-        bool banksLoot = extracted && itemCount > 0;
-        var payout = RaidPayout.Calculate(value, banksLoot, stealth, civilianKills,
+        int extractedPlayers = outcome != RaidOutcome.Extracted ? 0 : extracted ? 2 : 1;
+        var payout = RaidPayout.Calculate(value, extractedPlayers, stealth, civilianKills,
             PreviewStealthBonusPercent, PreviewCivilianPenalty);
 
         PlayerID local = NetworkManager.main ? NetworkManager.main.localPlayer : default;
@@ -102,20 +103,23 @@ public static class ResultsScreenSetup
         {
             Player = local,
             Extracted = extracted,
-            RunValue = value,
-            StealthBonus = payout.StealthBonus,
-            CivilianPenalty = payout.CivilianPenalty,
-            Payout = payout.Payout,
-            BankedTotal = payout.Payout + 30000,
-            ItemIds = ids.ToArray(),
-            ItemQuantities = quantities.ToArray()
+            Share = extracted ? payout.Share : 0
         };
 
+        int bags = itemCount > 0 ? 3 : 0;
         channel.RaiseResultsReady(new RaidResults
         {
             RunId = ++_previewRun,
             Outcome = outcome,
             Players = new[] { me },
+            HaulItemIds = ids.ToArray(),
+            HaulItemQuantities = quantities.ToArray(),
+            HaulValue = value,
+            BagsSecured = extractedPlayers > 0 ? bags : 0,
+            BagsLost = extractedPlayers > 0 ? 1 : bags,
+            StealthBonus = payout.StealthBonus,
+            CivilianPenalty = payout.CivilianPenalty,
+            CrewPayout = payout.CrewPayout,
             Stealth = stealth,
             AlarmReason = alarmReason,
             CivilianKills = civilianKills,

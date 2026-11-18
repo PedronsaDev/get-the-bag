@@ -12,7 +12,10 @@
     "Plugins.Outline",
     "Project.Loot",
     "Project.Definitions",
-    "Project.Content"
+    "Project.Content",
+    "Project.Combat",
+    "Project.Player",
+    "Project.Persistence"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

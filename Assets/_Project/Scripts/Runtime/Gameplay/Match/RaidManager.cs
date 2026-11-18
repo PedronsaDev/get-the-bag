@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using Project.Combat.Health;
 using Project.Core.Player;
 using Project.Core.Raid;
 using Project.Logging;
 using Project.Loot;
+using Project.Loot.World;
 using Project.Definitions.Loot;
 using Project.Networking.Scenes;
 using PurrNet;
@@ -33,9 +35,9 @@ public class RaidManager : NetworkBehaviour
     [SerializeField] private bool _giveBagsOnStart = true;
 
     [Header("Payout")]
-    [Tooltip("Extra percentage of the bag's value banked when the raid ends without an alarm.")]
+    [Tooltip("Extra percentage of the crew haul banked when the raid ends without an alarm.")]
     [SerializeField, Min(0)] private int _stealthBonusPercent = 20;
-    [Tooltip("Money taken from each extracting player's payout per civilian killed.")]
+    [Tooltip("Money taken from the crew payout per civilian killed, before it is split.")]
     [SerializeField, Min(0)] private int _civilianKillPenalty = 500;
 
     [Header("Return")]
@@ -51,6 +53,8 @@ public class RaidManager : NetworkBehaviour
     public SyncVar<int> DeadPlayerCount = new();
     public SyncVar<RaidResults> Results = new();
     public SyncVar<float> ReturnCountdown = new();
+    public SyncVar<int> SecuredBagCount = new();
+    public SyncVar<int> SecuredValue = new();
 
     private static int _runCounter;
 
@@ -59,6 +63,7 @@ public class RaidManager : NetworkBehaviour
     private bool _returning;
     private float _returnTimer;
     private int _lastAnnouncedRun;
+    private readonly List<DuffleBagItemEntry> _securedItems = new();
 
     public bool IsRaidActive =>
         CurrentState.value is RaidState.InRaid or RaidState.ExtractionAvailable or RaidState.ExtractionHoldout;
@@ -201,6 +206,7 @@ public class RaidManager : NetworkBehaviour
             return;
 
         _resolved = true;
+        MakePlayersInvulnerable();
 
         var extractedSet = extracted != null ? new HashSet<PlayerID>(extracted) : new HashSet<PlayerID>();
         var results = BankAndBuildResults(outcome, extractedSet, ReadThreatSummary());
@@ -217,6 +223,20 @@ public class RaidManager : NetworkBehaviour
             $"[RaidManager] Run {results.RunId} resolved: {outcome}, {extractedSet.Count} extracted, " +
             $"{(results.Stealth ? "stealth" : "loud")}, {results.CivilianKills} civilian(s) killed, " +
             $"assault {results.AssaultsReached}.", this);
+    }
+
+    // The raid is over, so nothing still firing should down a player on the results screen.
+    private static void MakePlayersInvulnerable()
+    {
+        var activePlayers = PlayerIdentifier.ActivePlayers;
+        for (int i = 0; i < activePlayers.Count; i++)
+        {
+            var pawn = activePlayers[i];
+            if (!pawn) continue;
+
+            var health = pawn.transform.root.GetComponentInChildren<HealthComponent>(true);
+            if (health) health.SetInvulnerable(true);
+        }
     }
 
     private readonly struct ThreatSummary
@@ -246,11 +266,26 @@ public class RaidManager : NetworkBehaviour
         return new ThreatSummary(stealth, threat.AlarmReason, threat.CivilianKills, threat.AssaultNumber);
     }
 
+    public void SecureBag(DuffleBagSnapshot bag)
+    {
+        if (!IsServerAuthority || !IsRaidActive) return;
+
+        DuffleBagItems.MergeAll(_securedItems, bag.Items);
+        SecuredBagCount.value++;
+        SecuredValue.value += bag.TotalValue;
+        AppLog.Log(LogChannel.Match, $"[RaidManager] Bag secured (${bag.TotalValue:N0}). Crew haul ${SecuredValue.value:N0}.", this);
+    }
+
     private RaidResults BankAndBuildResults(RaidOutcome outcome, HashSet<PlayerID> extracted, ThreatSummary threat)
     {
+        var haulItems = new List<DuffleBagItemEntry>(_securedItems);
+        int haulValue = SecuredValue.value;
+        int bagsSecured = SecuredBagCount.value;
+        int bagsLost = CountLooseBagsWithLoot();
         var players = new List<RaidPlayerResult>();
-        var activePlayers = PlayerIdentifier.ActivePlayers;
+        int extractedCount = 0;
 
+        var activePlayers = PlayerIdentifier.ActivePlayers;
         for (int i = 0; i < activePlayers.Count; i++)
         {
             var pawn = activePlayers[i];
@@ -258,46 +293,45 @@ public class RaidManager : NetworkBehaviour
 
             PlayerID id = pawn.PlayerID.Value;
             bool didExtract = outcome == RaidOutcome.Extracted && extracted.Contains(id) && !pawn.IsDead;
-
             var carrier = pawn.transform.root.GetComponentInChildren<IDuffleBagCarrier>(true);
-            var items = new List<DuffleBagItemEntry>();
-            int value = 0;
-            if (carrier != null && carrier.HasBag)
+
+            if (carrier != null)
             {
-                items.AddRange(carrier.StowedItems);
-                value = carrier.CurrentValue;
+                int carriedBags = CountBagsWithLoot(carrier);
+                if (didExtract)
+                {
+                    carrier.CopyCarriedItems(haulItems);
+                    haulValue += carrier.CarriedValue;
+                    bagsSecured += carriedBags;
+                }
+                else
+                {
+                    bagsLost += carriedBags;
+                }
+
+                carrier.ClearBagContents();
             }
 
-            bool banksLoot = didExtract && items.Count > 0;
-            var payout = RaidPayout.Calculate(value, banksLoot, threat.Stealth, threat.CivilianKills,
-                _stealthBonusPercent, _civilianKillPenalty);
+            if (didExtract) extractedCount++;
+            players.Add(new RaidPlayerResult { Player = id, Extracted = didExtract });
+        }
 
-            int banked = banksLoot
-                ? SessionLootLedger.Bank(id, items, payout.Payout)
-                : SessionLootLedger.GetTotalValue(id);
+        var payout = RaidPayout.Calculate(haulValue, extractedCount, threat.Stealth, threat.CivilianKills,
+            _stealthBonusPercent, _civilianKillPenalty);
 
-            carrier?.ClearBagContents();
+        for (int i = 0; i < players.Count; i++)
+        {
+            var player = players[i];
+            if (player.Extracted) player.Share = payout.Share;
+            players[i] = player;
+        }
 
-            var ids = new string[items.Count];
-            var quantities = new int[items.Count];
-            for (int j = 0; j < items.Count; j++)
-            {
-                ids[j] = items[j].ItemId;
-                quantities[j] = items[j].Quantity;
-            }
-
-            players.Add(new RaidPlayerResult
-            {
-                Player = id,
-                Extracted = didExtract,
-                RunValue = value,
-                StealthBonus = payout.StealthBonus,
-                CivilianPenalty = payout.CivilianPenalty,
-                Payout = payout.Payout,
-                BankedTotal = banked,
-                ItemIds = ids,
-                ItemQuantities = quantities
-            });
+        var ids = new string[haulItems.Count];
+        var quantities = new int[haulItems.Count];
+        for (int i = 0; i < haulItems.Count; i++)
+        {
+            ids[i] = haulItems[i].ItemId;
+            quantities[i] = haulItems[i].Quantity;
         }
 
         return new RaidResults
@@ -305,11 +339,37 @@ public class RaidManager : NetworkBehaviour
             RunId = ++_runCounter,
             Outcome = outcome,
             Players = players.ToArray(),
+            HaulItemIds = ids,
+            HaulItemQuantities = quantities,
+            HaulValue = haulValue,
+            BagsSecured = bagsSecured,
+            BagsLost = bagsLost,
+            StealthBonus = payout.StealthBonus,
+            CivilianPenalty = payout.CivilianPenalty,
+            CrewPayout = payout.CrewPayout,
             Stealth = threat.Stealth,
             AlarmReason = threat.AlarmReason,
             CivilianKills = threat.CivilianKills,
             AssaultsReached = threat.AssaultsReached
         };
+    }
+
+    private static int CountBagsWithLoot(IDuffleBagCarrier carrier)
+    {
+        int bags = carrier.StowedItems.Count > 0 ? 1 : 0;
+        if (carrier.HasHandBag) bags++;
+        return bags;
+    }
+
+    private static int CountLooseBagsWithLoot()
+    {
+        int bags = 0;
+        foreach (var bag in FindObjectsByType<WorldDuffleBag>())
+        {
+            if (bag.ItemCount > 0) bags++;
+        }
+
+        return bags;
     }
 
     public void ReturnToHub()
@@ -425,6 +485,9 @@ public class RaidManager : NetworkBehaviour
         if (!results.IsValid || results.RunId == _lastAnnouncedRun) return;
 
         _lastAnnouncedRun = results.RunId;
+
+        // Deposit first, so the results screen already shows the new bank total.
+        RaidPayoutDeposit.DepositForLocalPlayer(results);
         if (_raidEvents) _raidEvents.RaiseResultsReady(results);
     }
 }

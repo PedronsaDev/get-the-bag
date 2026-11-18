@@ -16,6 +16,8 @@ public class DuffleBagUI : MonoBehaviour
     [Header("Text Displays")]
     [SerializeField] private TMP_Text _valueText;
     [SerializeField] private TMP_Text _weightText;
+    [Tooltip("Optional. Shows the bag carried in the hand.")]
+    [SerializeField] private TMP_Text _handBagText;
 
     [Header("Weight Progress Bar")] 
     [SerializeField] private Image _weightFillBar;
@@ -84,7 +86,7 @@ public class DuffleBagUI : MonoBehaviour
 
     private void RefreshDisplay()
     {
-        if (!_controller || !_controller.HasBag)
+        if (!_controller || !_controller.HasAnyBag)
         {
             HideIndicator();
             return;
@@ -93,6 +95,17 @@ public class DuffleBagUI : MonoBehaviour
         ShowIndicator();
         HandleWeightChanged(_controller.CurrentWeight, _controller.MaxCapacityKg);
         HandleValueChanged(_controller.CurrentValue);
+        RefreshHandBagText();
+    }
+
+    // Event-driven (bag pickups, throws), not per frame, so building the string here is fine.
+    private void RefreshHandBagText()
+    {
+        if (!_handBagText) return;
+
+        _handBagText.text = _controller.HasHandBag
+            ? $"IN HAND  ${_controller.HandBagValue:N0}  {_controller.HandBagWeight:F1} kg"
+            : string.Empty;
     }
 
     private void HandleWeightChanged(float currentWeight, float maxWeight)

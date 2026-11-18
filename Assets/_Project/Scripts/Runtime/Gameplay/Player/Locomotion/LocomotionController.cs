@@ -165,6 +165,14 @@ public class LocomotionController : NetworkBehaviour, ICharacterController
         }
     }
 
+    public void SetCarryLimits(float speedMultiplier, bool canSprint, bool canVault)
+    {
+        _carrySpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.1f, 1f);
+        _carryAllowsSprint = canSprint;
+        _carryAllowsVault = canVault;
+        if (!canSprint) _isSprintInputHeld = false;
+    }
+
     public void SetDragTarget(Transform dragger)
     {
         _dragTarget = dragger;
@@ -186,6 +194,9 @@ public class LocomotionController : NetworkBehaviour, ICharacterController
     private bool _isJumpInputHeld;
     private float _nextSlideAllowedTime;
     private float _speedModifier = 1f;
+    private float _carrySpeedMultiplier = 1f;
+    private bool _carryAllowsSprint = true;
+    private bool _carryAllowsVault = true;
     private float _lowestVerticalSpeed;
 
     public float SpeedModifier
@@ -338,7 +349,7 @@ public class LocomotionController : NetworkBehaviour, ICharacterController
             inputs.JumpHeld = false;
         }
 
-        _isSprintInputHeld = !_isDowned && !_isDraggingTeammate && inputs.SprintHeld &&
+        _isSprintInputHeld = !_isDowned && !_isDraggingTeammate && _carryAllowsSprint && inputs.SprintHeld &&
                              inputs is { CrouchHeld: false, MoveAxisForward: > 0.1f };
         _isCrouchInputHeld = inputs.CrouchHeld;
         _isJumpInputHeld = !_isDowned && !_isDraggingTeammate && inputs.JumpHeld;
@@ -358,6 +369,12 @@ public class LocomotionController : NetworkBehaviour, ICharacterController
 
     private bool CanVault(out VaultEvaluation eval)
     {
+        if (!_carryAllowsVault)
+        {
+            eval = default;
+            return false;
+        }
+
         eval = EvaluateVault();
         return eval.CanVault;
     }
@@ -736,7 +753,7 @@ public class LocomotionController : NetworkBehaviour, ICharacterController
 
         float globalBuffMult = _speedModifier;
 
-        return _maxStableMoveSpeed * speedMultiplier * globalBuffMult;
+        return _maxStableMoveSpeed * speedMultiplier * globalBuffMult * _carrySpeedMultiplier;
     }
 
     private void UpdateProximityWallCheck()
