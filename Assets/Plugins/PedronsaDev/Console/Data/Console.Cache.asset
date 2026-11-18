@@ -812,6 +812,30 @@ MonoBehaviour:
       Parameters:
       - Data: 005a53797374656d2e537472696e672c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
+  - Name: net_invite
+    Description: Opens the Steam overlay to invite friends to your session.
+    TargetType: 0
+    Group: Network
+    HostOnly: 0
+    Aliases: []
+    SerializableMethod:
+      Type:
+        Data: 007650726f6a6563742e4e6574776f726b696e672e436f6d6d616e64732e4e6574776f726b436f6d6d616e64732c2050726f6a6563742e4e6574776f726b696e672c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
+      MethodName: InviteFriends
+      Parameters: []
+      Flags: 24
+  - Name: net_leave
+    Description: Leaves the host's session and returns to your own hideout.
+    TargetType: 0
+    Group: Network
+    HostOnly: 0
+    Aliases: []
+    SerializableMethod:
+      Type:
+        Data: 007650726f6a6563742e4e6574776f726b696e672e436f6d6d616e64732e4e6574776f726b436f6d6d616e64732c2050726f6a6563742e4e6574776f726b696e672c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
+      MethodName: LeaveSession
+      Parameters: []
+      Flags: 24
   - Name: net_players
     Description: Lists all connected player IDs in the current session.
     TargetType: 0

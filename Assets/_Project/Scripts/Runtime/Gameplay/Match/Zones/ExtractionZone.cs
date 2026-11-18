@@ -33,6 +33,8 @@ public class ExtractionZone : NetworkBehaviour
 
     private void Awake()
     {
+        CountdownRemaining.sendIntervalInSeconds = MatchSync.CountdownSendInterval;
+
         if (!_detector)
         {
             _detector = GetComponent<AreaPlayerDetector>() ?? GetComponentInChildren<AreaPlayerDetector>();

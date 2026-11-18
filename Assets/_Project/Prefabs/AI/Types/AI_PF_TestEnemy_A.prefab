@@ -247,7 +247,7 @@ GameObject:
   - component: {fileID: 5419134630960040254}
   - component: {fileID: 6036242383231260834}
   m_Layer: 6
-  m_Name: AI_Test_Enemy_A
+  m_Name: AI_PF_TestEnemy_A
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -316,6 +316,7 @@ MonoBehaviour:
   _desiredSpeed: 0
   _moveRequestVersion: 0
   _moveStatus: 0
+  _wantsToLieDown: 0
   _wantsToShoot: 0
   _inCover: 0
   _coverPosition: {x: 0, y: 0, z: 0}
@@ -569,15 +570,15 @@ MonoBehaviour:
   _directChildren: []
   _syncPosition: 2
   _syncRotation: 2
-  _syncScale: 1
+  _syncScale: 0
   _syncParent: 1
   _interpolateSettings: 7
-  _minBufferSize: 1
-  _maxBufferSize: 2
+  _minBufferSize: 2
+  _maxBufferSize: 4
   _characterControllerPatch: 0
   _ownerAuth: 1
   _interpolationTiming: 0
-  _adaptiveSynchronization: 2
+  _adaptiveSynchronization: 3
 --- !u!114 &5419134630960040254
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -58,6 +58,8 @@ public class LevelLaunchController : NetworkBehaviour
 
     private void Awake()
     {
+        CountdownRemaining.sendIntervalInSeconds = MatchSync.CountdownSendInterval;
+
         if (!Instance)
         {
             Instance = this;

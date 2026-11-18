@@ -2582,7 +2582,7 @@ GameObject:
   - component: {fileID: 8956712604897475091}
   - component: {fileID: 4757872723161358497}
   m_Layer: 6
-  m_Name: AI_Civilian_A
+  m_Name: AI_PF_Civilian_A
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2908,15 +2908,15 @@ MonoBehaviour:
   _directChildren: []
   _syncPosition: 2
   _syncRotation: 2
-  _syncScale: 1
+  _syncScale: 0
   _syncParent: 1
   _interpolateSettings: 7
-  _minBufferSize: 1
-  _maxBufferSize: 2
+  _minBufferSize: 2
+  _maxBufferSize: 4
   _characterControllerPatch: 0
   _ownerAuth: 1
   _interpolationTiming: 0
-  _adaptiveSynchronization: 2
+  _adaptiveSynchronization: 3
 --- !u!1 &5581055196959721111
 GameObject:
   m_ObjectHideFlags: 0

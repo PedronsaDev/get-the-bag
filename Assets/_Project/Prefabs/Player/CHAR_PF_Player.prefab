@@ -229,6 +229,7 @@ GameObject:
   - component: {fileID: 6455311009795269227}
   - component: {fileID: 6381366884286880782}
   - component: {fileID: 8610206630449405629}
+  - component: {fileID: 5174458403285534854}
   m_Layer: 7
   m_Name: CHAR_PF_Player
   m_TagString: Untagged
@@ -821,6 +822,34 @@ MonoBehaviour:
     HandPull: 0.25
     FullWeightSag: 0.06
   _handTiltWithSwing: 0.5
+--- !u!114 &5174458403285534854
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1094660744987473108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a246abe27fe4bc4e9d6df912abd6906, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.Player::Project.Player.PlayerDisplayName
+  _networkRules: {fileID: 0}
+  _visitiblityRules: {fileID: 0}
+  _isSetup: 0
+  _prefabId: -2147483648
+  _hasPrefabScope: 0
+  _prefabScope: 0
+  _componentIndex: -2147483648
+  _shouldBePooled: 0
+  _parent: {fileID: 0}
+  _invertedPathToNearestParent: 
+  _directChildren: []
+  _displayName:
+    _value: 
+    _ownerAuth: 1
+    _ownerOnly: 0
+    _sendIntervalInSeconds: 0
 --- !u!1 &1205406370123137721
 GameObject:
   m_ObjectHideFlags: 0
@@ -1005,8 +1034,8 @@ MonoBehaviour:
   _syncScale: 0
   _syncParent: 0
   _interpolateSettings: 7
-  _minBufferSize: 1
-  _maxBufferSize: 2
+  _minBufferSize: 2
+  _maxBufferSize: 3
   _characterControllerPatch: 0
   _ownerAuth: 1
   _interpolationTiming: 0
@@ -2299,11 +2328,11 @@ MonoBehaviour:
   _directChildren: []
   _syncPosition: 2
   _syncRotation: 2
-  _syncScale: 1
-  _syncParent: 1
+  _syncScale: 0
+  _syncParent: 0
   _interpolateSettings: 7
-  _minBufferSize: 1
-  _maxBufferSize: 2
+  _minBufferSize: 2
+  _maxBufferSize: 3
   _characterControllerPatch: 0
   _ownerAuth: 1
   _interpolationTiming: 0

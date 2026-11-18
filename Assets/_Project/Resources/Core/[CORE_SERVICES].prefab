@@ -304,7 +304,8 @@ GameObject:
   - component: {fileID: 5103066089897194804}
   - component: {fileID: 7794484756387482306}
   - component: {fileID: 894655629530243170}
-  - component: {fileID: 2520819078275537759}
+  - component: {fileID: 3773926415791707750}
+  - component: {fileID: 369601065075290480}
   m_Layer: 0
   m_Name: Network Manager
   m_TagString: Untagged
@@ -351,7 +352,7 @@ MonoBehaviour:
   _networkRules: {fileID: 11400000, guid: d8799083b96579a42b8b2d03e4ceae98, type: 2}
   _visibilityRules: {fileID: 11400000, guid: 8f014a5bd8dc68646a2a3c0b18c5bbd8, type: 2}
   _authenticator: {fileID: 0}
-  _tickRate: 50
+  _tickRate: 30
   _maxTicksPerFrame: 5
   _mtuExceededBehaviour: 2
   _patchLingeringProcessBug: 0
@@ -368,8 +369,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Networking::ConnectionStarter
   _udpTransport: {fileID: 894655629530243170}
-  _purrTransport: {fileID: 2520819078275537759}
-  _lobbyConnectionTimeoutSeconds: 30
+  _steamTransport: {fileID: 3773926415791707750}
+  _steam: {fileID: 369601065075290480}
+  _hubSceneName: Scene_Hub
+  _connectionTimeoutSeconds: 30
 --- !u!114 &894655629530243170
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -396,7 +399,7 @@ MonoBehaviour:
     maxLatency: 100
     simulatePacketLoss: 0
     packetLossChance: 10
---- !u!114 &2520819078275537759
+--- !u!114 &3773926415791707750
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -405,25 +408,28 @@ MonoBehaviour:
   m_GameObject: {fileID: 5170385810648039765}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 332e746c3c3253246aacad4d5559f1fb, type: 3}
+  m_Script: {fileID: 11500000, guid: 4ccc454d6a19ac140b15f8d619d0fb5e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: PurrNet.Runtime::PurrNet.Transports.PurrTransport
-  _masterServer: https://purrtransport.purrservers.com/
-  _roomName: d90079b034c84285ad36634f24c6a3d4
-  _region: japan
-  _host: purrtransport-japan.purrservers.com
-  _timeoutInSeconds: 5
-  _useNat: 0
-  _natResolveTimeout: 8
-  _networkSimulation:
-    includeInBuild: 0
-    simulateLatency: 0
-    minLatency: 30
-    maxLatency: 100
-    simulatePacketLoss: 0
-    packetLossChance: 10
-  _useWebRtcP2P: 0
-  _webRtcStunServer: stun:stun.cloudflare.com:3478
+  m_EditorClassIdentifier: PurrNet.Steam.Runtime::PurrNet.Steam.SteamTransport
+  _serverPort: 5003
+  _dedicatedServer: 0
+  _peerToPeer: 1
+  _address: 127.0.0.1
+  _sendRateKiBPerSecond: 256
+  _sendBufferSizeKiB: 512
+--- !u!114 &369601065075290480
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5170385810648039765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f10b71cea9a2604db57e0bb6213c2d2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.Networking::Project.Networking.Bootstrapping.SteamSession
+  _maxPlayers: 4
 --- !u!1 &5313883611411511978
 GameObject:
   m_ObjectHideFlags: 0

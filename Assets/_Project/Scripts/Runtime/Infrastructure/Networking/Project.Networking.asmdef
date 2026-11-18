@@ -3,7 +3,8 @@
   "rootNamespace": "Project.Networking",
   "references": [
     "PurrNet.Runtime",
-    "PurrNetLobbySetup",
+    "PurrNet.Steam.Runtime",
+    "com.rlabrecque.steamworks.net",
     "SmartConsole",
     "UniTask",
     "Project.Logging"

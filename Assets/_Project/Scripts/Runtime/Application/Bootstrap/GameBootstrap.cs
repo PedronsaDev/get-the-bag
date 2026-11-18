@@ -16,7 +16,6 @@ public static class GameBootstrap
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
         _ready = new UniTaskCompletionSource();
         IsReady = false;
     }
@@ -46,22 +45,7 @@ public static class GameBootstrap
             IsReady = true;
             _ready.TrySetResult();
 
-            if (directPlay && SceneBootstrapper.AutoBootstrapEnabled)
-            {
-                var quickPlay = UnityEngine.Object.FindAnyObjectByType<QuickPlayBootstrapper>();
-                if (quickPlay)
-                    quickPlay.StartConfiguredMode();
-                else if (PurrNet.NetworkManager.main &&
-                         PurrNet.NetworkManager.main.TryGetComponent<ConnectionStarter>(out var starter))
-                    starter.StartRequestedConnection();
-            }
-            else if (ConnectionStarter.HasLobbyConnection &&
-                     UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Scene_Lobby" &&
-                     PurrNet.NetworkManager.main &&
-                     PurrNet.NetworkManager.main.TryGetComponent<ConnectionStarter>(out var starter))
-                starter.StartRequestedConnection();
-
-            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+            StartNetworkSession(directPlay);
         }
         catch (OperationCanceledException)
         {
@@ -75,20 +59,27 @@ public static class GameBootstrap
         }
     }
 
-    private static void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene,
-        UnityEngine.SceneManagement.LoadSceneMode mode)
+    private static void StartNetworkSession(bool directPlay)
     {
-        if (!IsReady || scene.name == "Scene_Lobby" || !ConnectionStarter.HasLobbyConnection)
+        var manager = PurrNet.NetworkManager.main;
+        if (!manager || !manager.TryGetComponent<ConnectionStarter>(out var starter)) return;
+
+        if (!directPlay)
+        {
+            starter.StartSession();
             return;
-        if (PurrNet.NetworkManager.main &&
-            PurrNet.NetworkManager.main.TryGetComponent<ConnectionStarter>(out var starter))
-            starter.StartRequestedConnection();
+        }
+
+        if (!SceneBootstrapper.AutoBootstrapEnabled) return;
+
+        var quickPlay = UnityEngine.Object.FindAnyObjectByType<QuickPlayBootstrapper>();
+        if (quickPlay) quickPlay.StartConfiguredMode();
+        else starter.StartEditorSession();
     }
 
     private static async UniTask StopSessionAsync()
     {
         IsReady = false;
-        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
         var manager = PurrNet.NetworkManager.main;
         if (!manager) return;
         if (manager.TryGetComponent<ConnectionStarter>(out var starter)) starter.StopPendingConnection();

@@ -1,33 +1,38 @@
-using System.Collections;
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Project.Logging;
 using Project.Networking.Scenes;
-using PurrLobby;
 using PurrNet;
+using PurrNet.Steam;
 using PurrNet.Transports;
+using Unity.Multiplayer.PlayMode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using Unity.Multiplayer.PlayMode;
 
 namespace Project.Networking.Bootstrapping
 {
+// Every player hosts their own hub. Friends join through Steam (see SteamSession) and load into the host's hub.
+// Without Steam the game hosts over UDP, which is also what the Editor and Multiplayer Play Mode use.
 public class ConnectionStarter : MonoBehaviour
 {
+    private const string LocalSteamAddress = "127.0.0.1";
+
     [SerializeField] private UDPTransport _udpTransport;
-    [SerializeField] private PurrTransport _purrTransport;
-    [SerializeField, Min(1f)] private float _lobbyConnectionTimeoutSeconds = 30f;
+    [SerializeField] private SteamTransport _steamTransport;
+    [SerializeField] private SteamSession _steam;
+    [SerializeField] private string _hubSceneName = "Scene_Hub";
+    [SerializeField, Min(1f)] private float _connectionTimeoutSeconds = 30f;
 
     private NetworkManager _networkManager;
-    private LobbyDataHolder _lobbyDataHolder;
-    private LobbyManager _lobbyManager;
-    private CancellationTokenSource _connectionCancellation;
+    private CancellationTokenSource _operation;
+    private bool _isRemoteClient;
+    private bool _isSwitching;
+    private bool _joinsLocked;
 
-    private bool _isFromLobby;
-    private bool _connectionPending;
-    private bool _lobbyHubTransitionRequested;
-    public static bool HasLobbyConnection => FindAnyObjectByType<LobbyDataHolder>();
+    private bool UseSteam => _steam && _steam.IsAvailable && _steamTransport;
+
+    public bool CanInvite => _steam && _steam.IsAvailable && _steam.IsInLobby;
 
     private void Awake()
     {
@@ -37,246 +42,201 @@ public class ConnectionStarter : MonoBehaviour
             return;
         }
 
-        if (!TryGetComponent(out _networkManager))
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to get {nameof(NetworkManager)} component.", this);
-            return;
-        }
+        _networkManager = GetComponent<NetworkManager>();
+        if (!_steam) _steam = GetComponent<SteamSession>();
 
-        if (!_udpTransport)
+        _networkManager.onClientConnectionState += HandleClientConnectionState;
+        NetworkSceneCoordinator.OnLoadingScreenRequested += HandleSceneTransitionRequested;
+        if (_steam)
         {
-            AppLog.LogError(LogChannel.Network, $"Failed to get {nameof(UDPTransport)} component.", this);
-            return;
+            _steam.OnJoinHostRequested += JoinHost;
+            _steam.OnJoinFailed += HandleJoinFailed;
         }
-
-        if (!_purrTransport)
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to get {nameof(PurrTransport)} component.", this);
-            return;
-        }
-
-        SceneManager.sceneLoaded += HandleSceneLoaded;
-        TrySubscribeToLobbyReady();
     }
 
     private void OnDestroy()
     {
-        SceneManager.sceneLoaded -= HandleSceneLoaded;
-        if (_lobbyManager)
-            _lobbyManager.OnAllReady.RemoveListener(HandleLobbyAllReady);
-    }
-
-    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (scene.name == "Scene_Lobby")
+        _operation?.Cancel();
+        if (_networkManager) _networkManager.onClientConnectionState -= HandleClientConnectionState;
+        NetworkSceneCoordinator.OnLoadingScreenRequested -= HandleSceneTransitionRequested;
+        if (_steam)
         {
-            TrySubscribeToLobbyReady();
-            return;
-        }
-
-        if (_lobbyManager)
-        {
-            _lobbyManager.OnAllReady.RemoveListener(HandleLobbyAllReady);
-            _lobbyManager = null;
+            _steam.OnJoinHostRequested -= JoinHost;
+            _steam.OnJoinFailed -= HandleJoinFailed;
         }
     }
 
-    private void TrySubscribeToLobbyReady()
+    // Normal game start: join the friend whose invite launched the game, otherwise host a solo hub.
+    public void StartSession()
     {
-        if (_lobbyManager) return;
-
-        _lobbyManager = FindAnyObjectByType<LobbyManager>();
-        if (_lobbyManager)
-            _lobbyManager.OnAllReady.AddListener(HandleLobbyAllReady);
+        if (_steam && _steam.IsAvailable && _steam.TryJoinFromLaunchArguments()) return;
+        HostSolo();
     }
 
-    private void HandleLobbyAllReady()
+    // Editor play from a level scene: the main Editor hosts and Multiplayer Play Mode clones join over UDP.
+    public void StartEditorSession()
     {
-        _lobbyDataHolder = FindAnyObjectByType<LobbyDataHolder>();
-        _isFromLobby = _lobbyDataHolder;
-        if (!_isFromLobby)
-        {
-            AppLog.LogError(LogChannel.Network,
-                $"Cannot start the lobby session: {nameof(LobbyDataHolder)} is missing.", this);
-            return;
-        }
+        if (_networkManager.isServer || _networkManager.isClient) return;
 
-        StartRequestedConnection();
+        _networkManager.transport = _udpTransport;
+        if (CurrentPlayer.IsMainEditor) _networkManager.StartHost();
+        else _networkManager.StartClient();
     }
 
-    public void StartRequestedConnection()
+    public void HostSolo() => RunOperation(HostSoloAsync);
+
+    public void JoinHost(ulong hostSteamId) => RunOperation(token => JoinHostAsync(hostSteamId, token));
+
+    public void LeaveSession()
     {
-        if (_connectionPending) return;
-        _connectionPending = true;
-        _connectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(this.GetCancellationTokenOnDestroy());
-        StartRequestedConnectionAsync(_connectionCancellation).Forget();
+        if (!_isRemoteClient) return;
+
+        _steam?.LeaveLobby();
+        HostSolo();
     }
 
-    private async UniTask StartRequestedConnectionAsync(CancellationTokenSource cancellationSource)
+    public void OpenInviteOverlay() => _steam?.OpenInviteOverlay();
+
+    public void StopPendingConnection() => _operation?.Cancel();
+
+    private void RunOperation(Func<CancellationToken, UniTask> operation)
     {
-        CancellationToken cancellationToken = cancellationSource.Token;
+        _operation?.Cancel();
+        _operation = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+        RunAsync(operation, _operation.Token).Forget();
+    }
+
+    private async UniTaskVoid RunAsync(Func<CancellationToken, UniTask> operation, CancellationToken token)
+    {
         try
         {
             await NetworkStartupGate.WaitAsync();
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!this || !isActiveAndEnabled) return;
-            _lobbyDataHolder = FindAnyObjectByType<LobbyDataHolder>();
-            _isFromLobby = _lobbyDataHolder;
-            await StartNetworkStandardAsync(cancellationToken);
+            await operation(token);
         }
         catch (OperationCanceledException) { }
         catch (Exception exception) { AppLog.LogException(LogChannel.Network, exception, this); }
+    }
+
+    private async UniTask HostSoloAsync(CancellationToken token)
+    {
+        await StopNetworkAsync(token);
+
+        if (UseSteam)
+        {
+            _steamTransport.address = LocalSteamAddress;
+            _networkManager.transport = _steamTransport;
+        }
+        else
+        {
+            _networkManager.transport = _udpTransport;
+        }
+
+        _networkManager.StartHost();
+        // Wait for the host's own player too, so the hub load includes it.
+        if (!await WaitUntilAsync(() => _networkManager.isServer && _networkManager.isLocalPlayerReady, token))
+        {
+            AppLog.LogError(LogChannel.Network, "Could not start the local session.", this);
+            return;
+        }
+
+        _isRemoteClient = false;
+        _joinsLocked = false;
+        _networkManager.playerModule.onPlayerJoined += HandlePlayerJoined;
+
+        if (SceneManager.GetActiveScene().name != _hubSceneName)
+            NetworkSceneCoordinator.Instance.TransitionToScene(_hubSceneName);
+
+        _steam?.CreateLobby();
+    }
+
+    private async UniTask JoinHostAsync(ulong hostSteamId, CancellationToken token)
+    {
+        if (!UseSteam) return;
+
+        await StopNetworkAsync(token);
+
+        _steamTransport.address = hostSteamId.ToString();
+        _networkManager.transport = _steamTransport;
+        _networkManager.StartClient();
+
+        if (!await WaitUntilAsync(() => _networkManager.clientState == ConnectionState.Connected, token))
+        {
+            AppLog.LogWarning(LogChannel.Network, "Could not reach the host. Back to your own hideout.", this);
+            _steam.LeaveLobby();
+            await HostSoloAsync(token);
+            return;
+        }
+
+        _isRemoteClient = true;
+        AppLog.Log(LogChannel.Network, "Joined the host's session.", this);
+    }
+
+    private async UniTask StopNetworkAsync(CancellationToken token)
+    {
+        if (!_networkManager.isServer && !_networkManager.isClient) return;
+
+        _isSwitching = true;
+        try
+        {
+            if (_networkManager.playerModule != null)
+                _networkManager.playerModule.onPlayerJoined -= HandlePlayerJoined;
+            if (_networkManager.isClient) _networkManager.StopClient();
+            if (_networkManager.isServer) _networkManager.StopServer();
+            await WaitUntilAsync(() => !_networkManager.isServer && !_networkManager.isClient, token);
+        }
         finally
         {
-            cancellationSource.Dispose();
-            if (this)
-            {
-                if (_connectionCancellation == cancellationSource)
-                    _connectionCancellation = null;
-                _connectionPending = false;
-            }
+            _isSwitching = false;
         }
     }
 
-    public void StopPendingConnection()
+    private async UniTask<bool> WaitUntilAsync(Func<bool> condition, CancellationToken token)
     {
-        _connectionCancellation?.Cancel();
-        _connectionPending = false;
+        float deadline = Time.realtimeSinceStartup + _connectionTimeoutSeconds;
+        while (!condition())
+        {
+            if (Time.realtimeSinceStartup > deadline) return false;
+            await UniTask.Yield(PlayerLoopTiming.Update, token);
+        }
+
+        return true;
     }
 
-    private async UniTask StartNetworkStandardAsync(CancellationToken cancellationToken)
+    private void HandleClientConnectionState(ConnectionState state)
     {
-        if (!_networkManager)
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to start connection. {nameof(NetworkManager)} is null!", this);
-            return;
-        }
+        if (state != ConnectionState.Disconnected || !_isRemoteClient || _isSwitching) return;
 
-        if (_networkManager.isServer || _networkManager.isClient)
-        {
-            return;
-        }
-
-        if (_isFromLobby)
-        {
-            await StartFromLobbyAsync(cancellationToken);
-        }
-        else
-        {
-            StartNormal();
-        }
+        AppLog.LogWarning(LogChannel.Network, "Lost the host. Back to your own hideout.", this);
+        _isRemoteClient = false;
+        _steam?.LeaveLobby();
+        HostSolo();
     }
 
-
-    private void StartNormal()
+    private void HandleJoinFailed()
     {
-        var host = CurrentPlayer.IsMainEditor;
-        _networkManager.transport = _udpTransport;
-
-        if (host)
-            _networkManager.StartHost();
-        else
-            _networkManager.StartClient();
+        if (_networkManager.isServer) _steam?.CreateLobby();
     }
 
-    public void ReturnToHub()
+    private void HandleSceneTransitionRequested(string sceneName)
     {
-        NetworkSceneCoordinator.Instance.TransitionToScene("Scene_Hub");
+        if (!_networkManager.isServer) return;
+
+        bool toHub = sceneName == _hubSceneName;
+        _joinsLocked = !toHub;
+        _steam?.SetJoinable(toHub, toHub ? "hub" : "raid");
     }
 
-    private async UniTask StartFromLobbyAsync(CancellationToken cancellationToken)
+    // Steam already hides a locked lobby; this also stops anyone who connects anyway.
+    private void HandlePlayerJoined(PlayerID player, bool isReconnect, bool asServer)
     {
-        if (!_lobbyDataHolder)
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to start connection. {nameof(LobbyDataHolder)} is null!", this);
-            return;
-        }
+        if (!asServer) return;
 
-        if (!_lobbyDataHolder.CurrentLobby.IsValid)
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to start connection. Lobby is invalid!", this);
-            return;
-        }
+        int maxPlayers = _steam ? _steam.MaxPlayers : 4;
+        bool crewFull = _networkManager.playerModule.players.Count > maxPlayers;
+        if (!_joinsLocked && !crewFull) return;
 
-        if (!_purrTransport)
-        {
-            AppLog.LogError(LogChannel.Network, $"Failed to start connection. {nameof(PurrTransport)} is null!", this);
-            return;
-        }
-
-        _networkManager.transport = _purrTransport;
-        if (_networkManager.transport is PurrTransport transport)
-        {
-            transport.roomName = _lobbyDataHolder.CurrentLobby.LobbyId;
-        }
-
-        bool isLobbyHost = _lobbyDataHolder.CurrentLobby.IsOwner;
-        if (isLobbyHost)
-        {
-            _networkManager.StartServer();
-
-            float serverDeadline = Time.realtimeSinceStartup + _lobbyConnectionTimeoutSeconds;
-            while (_networkManager &&
-                   _networkManager.serverState != ConnectionState.Connected &&
-                   Time.realtimeSinceStartup < serverDeadline)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
-            }
-
-            if (!_networkManager || _networkManager.serverState != ConnectionState.Connected)
-            {
-                AppLog.LogError(LogChannel.Network,
-                    $"Lobby host server did not become ready within {_lobbyConnectionTimeoutSeconds:0.#} seconds.", this);
-                return;
-            }
-
-            // PurrTransport needs its hosted relay session ready before the host joins it as a client.
-            _networkManager.StartClient();
-        }
-        else
-            _networkManager.StartClient();
-
-        float deadline = Time.realtimeSinceStartup + _lobbyConnectionTimeoutSeconds;
-        while (Time.realtimeSinceStartup < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!_networkManager) return;
-
-            bool clientConnected = _networkManager.clientState == ConnectionState.Connected;
-            bool hostConnected = !isLobbyHost || _networkManager.serverState == ConnectionState.Connected;
-            if (clientConnected && hostConnected)
-                break;
-
-            await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
-        }
-
-        bool connected = _networkManager &&
-                         _networkManager.clientState == ConnectionState.Connected &&
-                         (!isLobbyHost || _networkManager.serverState == ConnectionState.Connected);
-        if (!connected)
-        {
-            AppLog.LogError(LogChannel.Network,
-                $"Lobby network connection did not become ready within {_lobbyConnectionTimeoutSeconds:0.#} seconds.", this);
-            return;
-        }
-
-        if (!isLobbyHost || _lobbyHubTransitionRequested)
-            return;
-
-        await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
-
-        var sceneCoordinator = NetworkSceneCoordinator.Instance;
-        if (!sceneCoordinator)
-        {
-            AppLog.LogError(LogChannel.Network,
-                $"Cannot enter the hub: {nameof(NetworkSceneCoordinator)} is missing.", this);
-            return;
-        }
-
-        _lobbyHubTransitionRequested = true;
-        AppLog.Log(LogChannel.Network, "Lobby session connected. Host is loading Scene_Hub through PurrNet.", this);
-        sceneCoordinator.TransitionToScene("Scene_Hub");
+        AppLog.LogWarning(LogChannel.Network, $"Refused player {player}: {(crewFull ? "crew is full" : "a raid is running")}.", this);
+        _networkManager.playerModule.KickPlayer(player);
     }
 }
 }

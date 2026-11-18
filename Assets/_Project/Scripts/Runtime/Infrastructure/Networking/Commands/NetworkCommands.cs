@@ -1,4 +1,5 @@
 using PedronsaDev.Console;
+using Project.Networking.Bootstrapping;
 using Project.Networking.Scenes;
 using PurrNet;
 using UnityEngine;
@@ -32,6 +33,28 @@ public static class NetworkCommands
 
         Console.Log(
             $"[Network Status]\nRole: {role}\nTransport: {transport}\nPlayers: {playerCount}\nTick Rate: {net.tickRate} Hz");
+    }
+
+    [Command("net_invite", "Opens the Steam overlay to invite friends to your session.")]
+    public static void InviteFriends()
+    {
+        if (TryGetStarter(out var starter)) starter.OpenInviteOverlay();
+    }
+
+    [Command("net_leave", "Leaves the host's session and returns to your own hideout.")]
+    public static void LeaveSession()
+    {
+        if (TryGetStarter(out var starter)) starter.LeaveSession();
+    }
+
+    private static bool TryGetStarter(out ConnectionStarter starter)
+    {
+        starter = null;
+        var net = NetworkManager.main;
+        if (net && net.TryGetComponent(out starter)) return true;
+
+        Console.LogWarning("[Network] No session service found.");
+        return false;
     }
 
     [Command("net_players", "Lists all connected player IDs in the current session.")]

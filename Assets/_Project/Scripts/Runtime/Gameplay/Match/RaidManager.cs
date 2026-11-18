@@ -77,6 +77,8 @@ public class RaidManager : NetworkBehaviour
 
     private void Awake()
     {
+        TimeRemaining.sendIntervalInSeconds = MatchSync.CountdownSendInterval;
+
         if (!Instance)
         {
             Instance = this;

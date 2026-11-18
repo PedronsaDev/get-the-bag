@@ -33,6 +33,8 @@ public class InfiltrationZone : NetworkBehaviour
 
     private void Awake()
     {
+        CountdownRemaining.sendIntervalInSeconds = MatchSync.CountdownSendInterval;
+
         if (!_raidEvents)
         {
             _raidEvents = Resources.Load<RaidEventChannel>(RaidEventChannel.ResourcePath);

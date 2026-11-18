@@ -13,7 +13,8 @@
     "Project.Definitions",
     "Project.Match",
     "Project.Logging",
-    "Project.Content"
+    "Project.Content",
+    "Project.Networking"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

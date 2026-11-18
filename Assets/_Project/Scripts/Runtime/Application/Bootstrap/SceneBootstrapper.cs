@@ -13,8 +13,9 @@ namespace Project.Bootstrap
 #else
         public static bool AutoBootstrapEnabled => false;
 #endif
+        // Pressing Play on a level scene in the Editor, instead of starting from the bootstrap scene like a build.
         public static bool IsDirectPlayScene => Application.isEditor &&
-            SceneManager.GetActiveScene().name != "Scene_Lobby";
+            SceneManager.GetActiveScene().name != "Scene_Bootstrap";
 
         public static GameObject EnsureCoreServices()
         {
