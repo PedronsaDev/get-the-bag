@@ -22,6 +22,7 @@ MonoBehaviour:
   _weightKg: 1
   _category: 2
   _rarity: 4
+  _fragile: 0
   _prefabReference:
     m_AssetGUID: f4fcff260bbc4c449b072c724dc8a4a3
     m_SubObjectName: 

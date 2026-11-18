@@ -9,11 +9,14 @@ public struct DuffleBagItemEntry
 {
     public string ItemId;
     public int Quantity;
+    // 0 = intact, 1 = worthless. Averaged over the stack when entries merge.
+    public float Damage;
 
-    public DuffleBagItemEntry(string itemId, int quantity = 1)
+    public DuffleBagItemEntry(string itemId, int quantity = 1, float damage = 0f)
     {
         ItemId = itemId;
         Quantity = Mathf.Max(1, quantity);
+        Damage = Mathf.Clamp01(damage);
     }
 }
 
@@ -27,13 +30,18 @@ public static class DuffleBagItems
                 continue;
 
             var existing = into[i];
-            existing.Quantity += entry.Quantity;
+            int total = existing.Quantity + entry.Quantity;
+            existing.Damage = (existing.Damage * existing.Quantity + entry.Damage * entry.Quantity) / total;
+            existing.Quantity = total;
             into[i] = existing;
             return;
         }
 
         into.Add(entry);
     }
+
+    public static int ValueOf(DuffleBagItemEntry entry, LootDefinition definition) =>
+        definition ? Mathf.RoundToInt(definition.BaseValue * entry.Quantity * (1f - entry.Damage)) : 0;
 
     public static void MergeAll(List<DuffleBagItemEntry> into, IReadOnlyList<DuffleBagItemEntry> entries)
     {

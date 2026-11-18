@@ -8,7 +8,6 @@ using Project.Definitions.Loot;
 using Project.Loot.World;
 using Project.Player.FPSCamera;
 using Project.Player.Input;
-using Project.Player.Interaction;
 using Project.Player.Locomotion;
 using PurrNet;
 using UnityEngine;
@@ -21,7 +20,6 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     [Header("References")]
     [SerializeField] private LocalPlayerInputProvider _inputProvider;
     [SerializeField] private LocomotionController _locomotionController;
-    [SerializeField] private PlayerInteractor _interactor;
     [SerializeField] private PlayerDownedState _downedState;
 
     [Header("Capacity & Weight")]
@@ -48,7 +46,7 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
     [Header("Visuals (Optional)")]
     [SerializeField] private GameObject _wornBagVisual;
-    [Tooltip("Bag shown in the left hand while carrying a hand bag. Placeholder until the off-hand system lands.")]
+    [Tooltip("Bag shown in the left hand while carrying a hand bag.")]
     [SerializeField] private GameObject _handBagVisual;
 
     [Header("Networked State")]
@@ -74,8 +72,11 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     public float HandBagWeight => _handBagWeight.value;
     public int CarriedValue => _currentValue.value + _handBagValue.value;
     public float EncumbranceRatio => _maxCapacityKg > 0.01f ? Mathf.Clamp01(_currentWeight.value / _maxCapacityKg) : 0f;
-    public float ThrowChargeRatio => _maxChargeDuration > 0f ? _throwChargeTimer / _maxChargeDuration : 0f;
     public IReadOnlyList<DuffleBagItemEntry> StowedItems => _stowedItems;
+    public GameObject HandBagVisual => _handBagVisual;
+    public GameObject WornBagVisual => _wornBagVisual;
+    public Vector3 CatchPoint => MovingBody.position + Vector3.up * 1.2f;
+    public Vector3 FacingDirection => MovingBody.forward;
 
     public event Action OnBagStateChanged;
     public event Action<float, float> OnWeightChanged;
@@ -103,13 +104,11 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     {
         if (!_dropSpawnPoint)
         {
-            var cameraController = GetComponentInChildren<FPSCameraController>() ??
-                                   GetComponentInParent<FPSCameraController>();
-            _dropSpawnPoint = cameraController && cameraController.PitchPivot ? cameraController.PitchPivot : transform;
+            var cameraController = GetComponentInChildren<FPSCameraController>(true);
+            if (cameraController) _dropSpawnPoint = cameraController.PitchPivot;
         }
 
         if (!_inputProvider) _inputProvider = GetComponent<LocalPlayerInputProvider>();
-        if (!_interactor) _interactor = GetComponent<PlayerInteractor>();
         if (!_locomotionController) _locomotionController = transform.root.GetComponentInChildren<LocomotionController>(true);
         if (!_downedState) _downedState = transform.root.GetComponentInChildren<PlayerDownedState>(true);
     }
@@ -179,7 +178,7 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
     private float GetThrowSpeed()
     {
-        float chargeRatio = ThrowChargeRatio;
+        float chargeRatio = _maxChargeDuration > 0f ? _throwChargeTimer / _maxChargeDuration : 0f;
         float rawSpeed = Mathf.Lerp(_minThrowForce, _maxThrowForce, chargeRatio);
         return rawSpeed * Mathf.Lerp(1.0f, 0.65f, EncumbranceRatio);
     }
@@ -189,7 +188,7 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         if (!HasAnyBag)
             return;
 
-        Vector3 aimDirection = _dropSpawnPoint ? _dropSpawnPoint.forward : transform.forward;
+        Vector3 aimDirection = _dropSpawnPoint ? _dropSpawnPoint.forward : MovingBody.forward;
         Vector3 playerVelocity = _locomotionController ? _locomotionController.Motor.Velocity : Vector3.zero;
 
         if (isServer)
@@ -297,12 +296,6 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         TakeHandBag();
     }
 
-    public void GrantEmptyBag()
-    {
-        if (!isServer) return;
-        EquipBag(DuffleBagSnapshot.Empty);
-    }
-
     private DuffleBagSnapshot TakeHandBag()
     {
         var snapshot = new DuffleBagSnapshot(_handBagItems, _handBagWeight.value, _handBagValue.value);
@@ -327,12 +320,17 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     {
         if (!isServer || !HasAnyBag || !_duffleBagPrefab) return;
 
+        // Values come from the owning client; keep them inside what a real throw can produce.
+        aimForward = IsFinite(aimForward) && aimForward.sqrMagnitude > 0.01f ? aimForward.normalized : MovingBody.forward;
+        throwSpeed = float.IsFinite(throwSpeed) ? Mathf.Clamp(throwSpeed, 0f, _maxThrowForce) : _minThrowForce;
+        playerVelocity = IsFinite(playerVelocity) ? Vector3.ClampMagnitude(playerVelocity, MaxThrowerSpeed) : Vector3.zero;
+
         var snapshot = _hasHandBag.value ? TakeHandBag() : TakeBackBag();
         Vector3 spawnOrigin = _dropSpawnPoint ? _dropSpawnPoint.position : MovingBody.position + Vector3.up * 1.2f;
         Vector3 spawnPosition = spawnOrigin + aimForward * 0.8f + _dropSpawnPointOffset;
 
         var bag = SpawnWorldBag(snapshot, spawnPosition, Quaternion.LookRotation(aimForward));
-        bag.Throw(aimForward * throwSpeed + playerVelocity + Vector3.up * _throwUpwardSpeed);
+        bag.Throw(aimForward * throwSpeed + playerVelocity + Vector3.up * _throwUpwardSpeed, owner);
     }
 
     private void DropHandBagServer()
@@ -354,8 +352,13 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         Transform body = MovingBody;
         Vector3 position = body.position + body.forward * forwardOffset + Vector3.up * 0.5f;
         var bag = SpawnWorldBag(snapshot, position, body.rotation);
-        bag.Throw(Vector3.zero);
+        bag.Throw(Vector3.zero, owner);
     }
+
+    private const float MaxThrowerSpeed = 15f;
+
+    private static bool IsFinite(Vector3 value) =>
+        float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 
     // The pawn root stays at the spawn point; the locomotion body is the transform that actually moves.
     private Transform MovingBody => _locomotionController ? _locomotionController.transform : transform;

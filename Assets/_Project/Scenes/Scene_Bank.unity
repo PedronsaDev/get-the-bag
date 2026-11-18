@@ -56677,6 +56677,9 @@ MonoBehaviour:
   _availableFromStart: 1
   _restingSpeed: 0.5
   _scanInterval: 0.25
+  _bagLayers:
+    serializedVersion: 2
+    m_Bits: 32768
 --- !u!65 &1632233142
 BoxCollider:
   m_ObjectHideFlags: 0

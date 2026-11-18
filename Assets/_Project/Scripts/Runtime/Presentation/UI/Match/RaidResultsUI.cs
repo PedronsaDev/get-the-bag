@@ -1,5 +1,6 @@
 using System.Text;
 using Project.Content;
+using Project.Definitions.Loot;
 using Project.Logging;
 using Project.Match;
 using Project.Player.Profile;
@@ -117,7 +118,7 @@ public class RaidResultsUI : MonoBehaviour
         SetText(_outcomeText, hasPlayer ? HeaderFor(results.Outcome, me.Extracted) : _noDataHeader);
         if (hasPlayer)
         {
-            bool crewGotOut = results.CrewPayout > 0 || results.Outcome == RaidOutcome.Extracted;
+            bool crewGotOut = results.Outcome == RaidOutcome.Extracted;
             SetText(_itemsText, BuildItemsText(results, crewGotOut));
             SetText(_runValueText, BuildTakeText(results, crewGotOut));
             SetText(_summaryText, BuildSummaryText(results));
@@ -153,15 +154,20 @@ public class RaidResultsUI : MonoBehaviour
                 ? results.HaulItemQuantities[i]
                 : 1;
 
+            float damage = results.HaulItemDamage != null && i < results.HaulItemDamage.Length ? results.HaulItemDamage[i] : 0f;
+            var entry = new DuffleBagItemEntry(id, quantity, damage);
+
             string name = id;
             int value = 0;
             if (registry && registry.TryGetById(id, out var definition))
             {
                 name = definition.Name;
-                value = definition.BaseValue * quantity;
+                value = DuffleBagItems.ValueOf(entry, definition);
             }
 
-            sb.Append(name).Append("  x").Append(quantity).Append("   $").Append(value.ToString("N0")).Append('\n');
+            sb.Append(name).Append("  x").Append(quantity);
+            if (damage > 0.005f) sb.Append("  ").Append(Mathf.RoundToInt((1f - damage) * 100f)).Append('%');
+            sb.Append("   $").Append(value.ToString("N0")).Append('\n');
         }
 
         return sb.ToString().TrimEnd();

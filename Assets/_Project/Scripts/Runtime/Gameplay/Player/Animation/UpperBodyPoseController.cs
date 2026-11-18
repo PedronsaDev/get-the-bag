@@ -18,6 +18,7 @@ public class UpperBodyPoseController : MonoBehaviour
     [SerializeField] private NetworkAnimator _networkAnimator;
     [SerializeField] private PlayerDownedState _downedState;
     [SerializeField] private PlayerWeaponController _weaponController;
+    [SerializeField] private OffHandController _offHand;
 
     [Header("Controller Template Slots")]
     [Tooltip("Original reload clip in the body controller. Per-weapon replacements belong in WeaponPresentationDefinition.")]
@@ -58,6 +59,9 @@ public class UpperBodyPoseController : MonoBehaviour
 
         if (!_weaponController)
             _weaponController = GetComponentInParent<PlayerWeaponController>();
+
+        if (!_offHand)
+            _offHand = GetComponentInParent<OffHandController>();
 
         if (!_rigBinding || !_rigBinding.BodyAnimator || !_rigBinding.UpperBodyRig ||
             !_networkAnimator || !_downedState || !_weaponController || !_reloadClip || !_holdClip)
@@ -234,9 +238,11 @@ public class UpperBodyPoseController : MonoBehaviour
 
         var state = _weaponController.ConfirmedState;
 
+        float offHandAvailability = _offHand ? _offHand.SupportHandAvailability : 1f;
+
         if (!_playingReload)
         {
-            _rigBinding.SupportHandRig.weight = 1f;
+            _rigBinding.SupportHandRig.weight = offHandAvailability;
             return;
         }
 
@@ -249,7 +255,7 @@ public class UpperBodyPoseController : MonoBehaviour
         var elapsed = _weaponController.NetworkTime - state.ActionStartedAt;
         var progress = Mathf.Clamp01((float)(elapsed / state.ActionDuration));
 
-        _rigBinding.SupportHandRig.weight = _reloadSupportHandWeight.Evaluate(progress);
+        _rigBinding.SupportHandRig.weight = _reloadSupportHandWeight.Evaluate(progress) * offHandAvailability;
     }
 
     private bool BindToEquipment(WeaponEquipmentState state)

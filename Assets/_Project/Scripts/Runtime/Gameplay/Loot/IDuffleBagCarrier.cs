@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Project.Definitions.Loot;
+using UnityEngine;
 
 namespace Project.Loot
 {
@@ -16,6 +17,8 @@ public interface IDuffleBagCarrier
     int CurrentValue { get; }
     int CarriedValue { get; }
     IReadOnlyList<DuffleBagItemEntry> StowedItems { get; }
+    Vector3 CatchPoint { get; }
+    Vector3 FacingDirection { get; }
 
     void EquipBag(DuffleBagSnapshot snapshot);
     bool TryTakeBag(DuffleBagSnapshot snapshot);

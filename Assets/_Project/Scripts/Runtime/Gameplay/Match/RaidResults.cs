@@ -29,6 +29,7 @@ public struct RaidResults : IPackedAuto
     // Secured bags plus bags carried out by extracted players.
     public string[] HaulItemIds;
     public int[] HaulItemQuantities;
+    public float[] HaulItemDamage;
     public int HaulValue;
     public int BagsSecured;
     public int BagsLost;

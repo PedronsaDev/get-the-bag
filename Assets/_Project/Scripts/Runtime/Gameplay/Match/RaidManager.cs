@@ -328,10 +328,12 @@ public class RaidManager : NetworkBehaviour
 
         var ids = new string[haulItems.Count];
         var quantities = new int[haulItems.Count];
+        var damage = new float[haulItems.Count];
         for (int i = 0; i < haulItems.Count; i++)
         {
             ids[i] = haulItems[i].ItemId;
             quantities[i] = haulItems[i].Quantity;
+            damage[i] = haulItems[i].Damage;
         }
 
         return new RaidResults
@@ -341,6 +343,7 @@ public class RaidManager : NetworkBehaviour
             Players = players.ToArray(),
             HaulItemIds = ids,
             HaulItemQuantities = quantities,
+            HaulItemDamage = damage,
             HaulValue = haulValue,
             BagsSecured = bagsSecured,
             BagsLost = bagsLost,

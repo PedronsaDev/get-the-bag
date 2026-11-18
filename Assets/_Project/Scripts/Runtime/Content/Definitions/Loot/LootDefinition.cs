@@ -19,6 +19,10 @@ public class LootDefinition : ScriptableObject, IRegistryItem
     [SerializeField] private LootCategory _category = LootCategory.Valuable;
     [SerializeField] private LootRarity _rarity = LootRarity.Common;
 
+    [Header("Handling")]
+    [Tooltip("Loses value when its bag lands hard.")]
+    [SerializeField] private bool _fragile;
+
     [Header("Addressables Visual References")] 
     [SerializeField] private AssetReferenceT<GameObject> _prefabReference;
 
@@ -32,6 +36,7 @@ public class LootDefinition : ScriptableObject, IRegistryItem
     public float WeightKg => _weightKg;
     public LootCategory Category => _category;
     public LootRarity Rarity => _rarity;
+    public bool Fragile => _fragile;
     
     public AssetReferenceT<GameObject> PrefabReference => _prefabReference;
 

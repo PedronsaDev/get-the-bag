@@ -12,6 +12,8 @@ public class SecureZone : MonoBehaviour
     [Tooltip("A bag is secured once it moves slower than this inside the zone.")]
     [SerializeField, Min(0f)] private float _restingSpeed = 0.5f;
     [SerializeField, Min(0.05f)] private float _scanInterval = 0.25f;
+    [Tooltip("Layers world bags are on. Keeping level geometry out stops it filling the overlap buffer.")]
+    [SerializeField] private LayerMask _bagLayers = ~0;
 
     private readonly Collider[] _overlapBuffer = new Collider[32];
     private BoxCollider _box;
@@ -40,12 +42,13 @@ public class SecureZone : MonoBehaviour
         Vector3 center = transform.TransformPoint(_box.center);
         Vector3 halfExtents = Vector3.Scale(_box.size * 0.5f, transform.lossyScale);
         int hits = Physics.OverlapBoxNonAlloc(center, halfExtents, _overlapBuffer, transform.rotation,
-            Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            _bagLayers, QueryTriggerInteraction.Ignore);
 
         for (int i = 0; i < hits; i++)
         {
             var bag = _overlapBuffer[i].GetComponentInParent<WorldDuffleBag>();
-            if (!bag || !bag.IsResting(_restingSpeed)) continue;
+            // Empty bags stay in the world: securing one would only take a player's way of looting.
+            if (!bag || bag.ItemCount == 0 || !bag.IsResting(_restingSpeed)) continue;
 
             if (bag.TryTakeForSecuring(out var snapshot))
                 RaidManager.Instance.SecureBag(snapshot);
