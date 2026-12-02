@@ -1,52 +1,67 @@
+using System.Collections.Generic;
 using Project.Core.Interaction;
-using Project.Player.Locomotion;
-using PurrNet;
+using Project.Player.Health;
 using UnityEngine;
 
 namespace Project.Player.Interaction
 {
-public class PlayerDownedInteractable : NetworkBehaviour, IInteractable
+public class PlayerDownedInteractable : NetworkedInteractableBehaviour
 {
-    [Header("References")] 
+    public const string ReviveOptionId = "revive";
+
+    [Header("References")]
     [SerializeField] private Collider _interactionCollider;
-    [SerializeField] private PlayerDownedState _playerDownedState;
+    [SerializeField] private PlayerHealthSystem _playerHealth;
 
-    [Header("Settings")] 
+    [Header("Settings")]
     [SerializeField] private float _holdDuration = 3.5f;
-    [SerializeField] private Color _accentColor = new Color(1f, 0.35f, 0.35f, 1f);
+    [SerializeField] private InteractionHoldPolicy _holdPolicy = new() { AllowLookAround = true, CancelOnDamage = false };
 
-    public string InteractionPrompt
+    private int _cachedBleedSeconds = -1;
+    private string _cachedSubtext = string.Empty;
+
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Downed Teammate" : _targetName;
+    public override InteractionPriority Priority => InteractionPriority.Critical;
+
+    public override string Subtext
     {
         get
         {
-            if (_playerDownedState && _playerDownedState.IsBeingDraggedByLocalPlayer())
-                return "[F] Release Drag";
-            return "[F] Drag Teammate";
+            if (!_playerHealth || !_playerHealth.IsDowned)
+            {
+                _cachedBleedSeconds = -1;
+                _cachedSubtext = string.Empty;
+                return string.Empty;
+            }
+
+            int seconds = Mathf.CeilToInt(_playerHealth.BleedOutRemaining);
+            if (seconds != _cachedBleedSeconds)
+            {
+                _cachedBleedSeconds = seconds;
+                _cachedSubtext = $"Bleeding Out: {seconds}s";
+            }
+
+            return _cachedSubtext;
         }
     }
 
-    public string HoldPrompt => "[Hold F] Revive";
-    public string TargetName => "Downed Teammate";
-
-    public string Subtext
+    protected override void Reset()
     {
-        get
-        {
-            if (_playerDownedState && _playerDownedState.IsDowned)
-                return $"Bleeding Out: {Mathf.CeilToInt(_playerDownedState.BleedOutTimer.value)}s";
-            return "";
-        }
+        base.Reset();
+        _accentColor = new Color(1f, 0.35f, 0.35f, 1f);
+        _priority = InteractionPriority.Critical;
     }
 
-    public Color AccentColor => _accentColor;
-    public InteractionMode Mode => InteractionMode.DualInstantAndHold;
-    public float HoldDuration => _holdDuration;
-
-    private void Awake()
+    protected override void Awake()
     {
-        if (!_playerDownedState)
-            _playerDownedState = GetComponent<PlayerDownedState>() ?? GetComponentInParent<PlayerDownedState>() ??
-                GetComponentInChildren<PlayerDownedState>();
+        base.Awake();
+        if (_accentColor == Color.white)
+            _accentColor = new Color(1f, 0.35f, 0.35f, 1f);
+
+        if (!_playerHealth)
+            _playerHealth = GetComponent<PlayerHealthSystem>() ??
+                            GetComponentInParent<PlayerHealthSystem>() ??
+                            GetComponentInChildren<PlayerHealthSystem>();
 
         if (!_interactionCollider)
             _interactionCollider = GetComponent<Collider>() ?? GetComponentInChildren<Collider>();
@@ -61,91 +76,56 @@ public class PlayerDownedInteractable : NetworkBehaviour, IInteractable
                 sphere.center = new Vector3(0f, 0.6f, 0f);
             }
 
-            int interactableLayer = LayerMask.NameToLayer("Interactable");
-            if (interactableLayer >= 0)
-            {
-                gameObject.layer = interactableLayer;
-                _interactionCollider.gameObject.layer = interactableLayer;
-            }
+            InteractableHelpers.AssignInteractableLayer(_interactionCollider.gameObject);
         }
     }
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        if (!_playerDownedState || !_playerDownedState.IsDowned)
-            return false;
-
-        if (interactor == null || !interactor.InteractorGameObject)
-            return false;
-
-        if (interactor.InteractorGameObject == gameObject ||
-            interactor.InteractorGameObject.transform.root == transform.root)
-            return false;
-
-        var interactorDowned = interactor.InteractorGameObject.GetComponentInParent<PlayerDownedState>() ??
-                               interactor.InteractorGameObject.GetComponentInChildren<PlayerDownedState>();
-        if (interactorDowned && interactorDowned.IsDowned)
-            return false;
-
-        if (isHold)
-            return true;
-
-        if (_playerDownedState.IsBeingDraggedByLocalPlayer())
-            return true;
-
-        return !_playerDownedState.IsBeingDragged;
+        bool allowed = CanRevive(context, out string reason);
+        options.Add(InteractionOption.Hold(
+            ReviveOptionId,
+            "Revive",
+            _holdDuration,
+            isEnabled: allowed,
+            disabledReason: reason,
+            dropsHandBag: true,
+            hideWhenDisabled: false,
+            holdPolicy: _holdPolicy));
     }
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
-        if (!_playerDownedState || !_playerDownedState.IsDowned)
-            return "Teammate is not downed";
+        if (_playerHealth && option.Trigger == InteractionTrigger.Hold)
+            _playerHealth.RequestRevive();
+    }
 
-        if (interactor != null && interactor.InteractorGameObject)
+    private bool CanRevive(in InteractionContext context, out string disabledReason)
+    {
+        disabledReason = string.Empty;
+
+        if (!_playerHealth || !_playerHealth.IsDowned)
         {
-            if (interactor.InteractorGameObject == gameObject ||
-                interactor.InteractorGameObject.transform.root == transform.root)
-                return "";
-
-            var interactorDowned = interactor.InteractorGameObject.GetComponentInParent<PlayerDownedState>() ??
-                                   interactor.InteractorGameObject.GetComponentInChildren<PlayerDownedState>();
-            if (interactorDowned && interactorDowned.IsDowned)
-                return "Cannot interact while downed";
+            disabledReason = "Teammate is not downed";
+            return false;
         }
 
-        if (!isHold && _playerDownedState.IsBeingDragged && !_playerDownedState.IsBeingDraggedByLocalPlayer())
-            return "Teammate is already being dragged";
+        if (!context.InteractorGameObject)
+            return false;
 
-        return "";
-    }
+        if (context.InteractorGameObject == gameObject ||
+            context.InteractorGameObject.transform.root == transform.root)
+            return false;
 
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
-    {
-        if (!_playerDownedState) return;
-
-        if (isHold)
+        var interactorHealth = context.InteractorGameObject.GetComponentInParent<PlayerHealthSystem>() ??
+                               context.InteractorGameObject.GetComponentInChildren<PlayerHealthSystem>();
+        if (interactorHealth && !interactorHealth.IsAlive)
         {
-            _playerDownedState.RequestRevive();
+            disabledReason = "Cannot revive while downed";
+            return false;
         }
-        else
-        {
-            if (_playerDownedState.IsBeingDraggedByLocalPlayer())
-            {
-                _playerDownedState.RequestStopDrag();
-            }
-            else
-            {
-                _playerDownedState.RequestStartDrag();
-            }
-        }
-    }
 
-    public void OnHoverEnter(IPlayerInteractor interactor)
-    {
-    }
-
-    public void OnHoverExit(IPlayerInteractor interactor)
-    {
+        return true;
     }
 
     public void Enable()

@@ -14,14 +14,16 @@ namespace Project.Combat.Core
         public Vector3 HitNormal;
         public Vector3 ImpactDirection;
         public PlayerID? AttackerId;
+        public bool PiercesArmor;
 
         public DamagePayload(
-            float amount, 
+            float amount,
             HitLocation location = HitLocation.Core,
             Vector3 hitPoint = default,
             Vector3 hitNormal = default,
             Vector3 impactDirection = default,
-            PlayerID? attackerId = null)
+            PlayerID? attackerId = null,
+            bool piercesArmor = false)
         {
             Amount = amount;
             Location = location;
@@ -29,6 +31,7 @@ namespace Project.Combat.Core
             HitNormal = hitNormal == default ? Vector3.up : hitNormal;
             ImpactDirection = impactDirection == default ? Vector3.forward : impactDirection;
             AttackerId = attackerId;
+            PiercesArmor = piercesArmor;
         }
     }
 

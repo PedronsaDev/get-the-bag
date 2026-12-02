@@ -13,6 +13,10 @@ namespace Project.UI.Combat
         [SerializeField] private GameObject _rootContainer;
         [SerializeField] private CanvasGroup _canvasGroup;
 
+        [Header("Opt-In")]
+        [Tooltip("Enable once target health/shield bars are wired. Disabled by default so PlayerTargetDetector avoids unnecessary per-frame physics queries.")]
+        [SerializeField] private bool _enableTargetDetection;
+
         [Header("Visual Polish")]
         [SerializeField] private float _lingerDuration = 0.0f;
         [SerializeField] private float _fadeSpeed = 10.0f;
@@ -39,6 +43,9 @@ namespace Project.UI.Combat
         {
             HideImmediate();
 
+            if (!_enableTargetDetection)
+                return;
+
             if (LocalPlayerContext.HasLocalPlayer && LocalPlayerContext.Player)
                 BindDetector(LocalPlayerContext.Player.TargetDetector);
 
@@ -57,6 +64,9 @@ namespace Project.UI.Combat
 
         private void Update()
         {
+            if (!_enableTargetDetection)
+                return;
+
             if (!_hasTarget || !_currentTarget || _currentTarget.IsDead)
             {
                 if (Time.time >= _lastSeenTime + _lingerDuration)

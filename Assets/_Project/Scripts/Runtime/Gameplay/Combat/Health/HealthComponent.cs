@@ -98,6 +98,7 @@ public class HealthComponent : NetworkBehaviour, IDamageable
     private void RpcNotifyDamage(DamageResult result)
     {
         OnDamaged?.Invoke(result);
+        DamageFeedbackBus.Raise(in result);
         if (result.DamageToShield > 0f && result.RemainingShield == 0f)
             OnShieldBroken?.Invoke();
         if (result.IsFatal) OnDeath?.Invoke(result);
