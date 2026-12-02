@@ -14,26 +14,20 @@ public struct PlayerInputData
 
     public bool PrimaryFirePressed;
     public bool PrimaryFireHeld;
-    
+
     public bool AimPressed;
     public bool AimHeld;
 
     public bool ReloadPressed;
-    public bool GrenadePressed;
-    public bool SkillPressed;
-    public bool MeleePressed;
-    public bool PingPressed;
 
     public bool InteractPressed;
     public bool InteractHeld;
-    
+
     public bool DropBagHeld;
     public bool DropBagReleased;
 
-    public bool InventoryPressed;
-
     /// <summary>
-    /// 0 = None, 1 = Slot 1, 2 = Slot 2, 3 = Slot 3, 4 = Slot 4
+    /// 0 = None, 1 = Primary slot, 2 = Secondary slot
     /// </summary>
     public int WeaponSlotPressed;
 

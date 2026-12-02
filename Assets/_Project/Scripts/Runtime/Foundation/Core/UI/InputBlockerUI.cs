@@ -52,8 +52,6 @@ namespace Project.Core.UI
 
         protected virtual void OnEnable()
         {
-            UIInput.OnToggleInventory += HandleToggleInventory;
-
             if (_registerOnEnable)
             {
                 Open();
@@ -62,17 +60,7 @@ namespace Project.Core.UI
 
         protected virtual void OnDisable()
         {
-            UIInput.OnToggleInventory -= HandleToggleInventory;
-
             if (_unregisterOnDisable)
-            {
-                Close();
-            }
-        }
-
-        private void HandleToggleInventory()
-        {
-            if (_closesOnInventoryToggle && IsOpen)
             {
                 Close();
             }

@@ -1,0 +1,419 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84a881c51b2825b439ff6200ee73cbc6, type: 3}
+  m_Name: InputGlyphLibrary
+  m_EditorClassIdentifier: Project.Content::Project.Definitions.Input.InputGlyphLibrary
+  _entries:
+  - ControlPath: <Keyboard>/a
+    DeviceFamily: 0
+    Sprite: {fileID: 1145220741083561907, guid: 417d4cd974b39b841baaf217276501c1, type: 3}
+    OutlineSprite: {fileID: 5628804153020374547, guid: 08b472a5309e4fd4f93b939e2f323762, type: 3}
+  - ControlPath: <Keyboard>/b
+    DeviceFamily: 0
+    Sprite: {fileID: 4387665465535511833, guid: 73a4da688b5a3ee4ab7b701fb2465ec7, type: 3}
+    OutlineSprite: {fileID: -986079501089025462, guid: 85ed2000854a81044aea5f9eca489afc, type: 3}
+  - ControlPath: <Keyboard>/c
+    DeviceFamily: 0
+    Sprite: {fileID: 7489297749385158885, guid: 7bd3be3835313d646b0478afda43d139, type: 3}
+    OutlineSprite: {fileID: 2075656974037526595, guid: f0b848f78500c244a8bd8011c7bf253f, type: 3}
+  - ControlPath: <Keyboard>/d
+    DeviceFamily: 0
+    Sprite: {fileID: -8387302115945079765, guid: 6d63e6c0d1d610f48b6cdedcbc25b69f, type: 3}
+    OutlineSprite: {fileID: -1213849253474378864, guid: 274e50e4440e6344fa78f55d7f5c33ee, type: 3}
+  - ControlPath: <Keyboard>/e
+    DeviceFamily: 0
+    Sprite: {fileID: 1622727937493990531, guid: 3830551f19b90b34e86e503d5ea7485e, type: 3}
+    OutlineSprite: {fileID: 8762268269685377401, guid: f7db7154162d82d4898474da4e90aaea, type: 3}
+  - ControlPath: <Keyboard>/f
+    DeviceFamily: 0
+    Sprite: {fileID: -9125861541802950594, guid: c013f8e800e30704db418f4041863310, type: 3}
+    OutlineSprite: {fileID: -5972636825699385034, guid: 4531479662f9fe14bade8c5791159dfe, type: 3}
+  - ControlPath: <Keyboard>/g
+    DeviceFamily: 0
+    Sprite: {fileID: -6228684978618632526, guid: 88f3aff88dd6e4d409fb48fed8b44a52, type: 3}
+    OutlineSprite: {fileID: 4707502797770347351, guid: 092e3f074048905409a1f46829dbd60e, type: 3}
+  - ControlPath: <Keyboard>/h
+    DeviceFamily: 0
+    Sprite: {fileID: -9011578454848037910, guid: 7695357ece16fee4cb5484e6a193f2af, type: 3}
+    OutlineSprite: {fileID: -7842739833239885896, guid: e3856a55287575c4f97aab4ad9a7ea9f, type: 3}
+  - ControlPath: <Keyboard>/i
+    DeviceFamily: 0
+    Sprite: {fileID: 6624163752006436703, guid: 36c5b8ba54a705e448a5452036d64fad, type: 3}
+    OutlineSprite: {fileID: -6837535890732518905, guid: e187fbd5fbabf9c46ae8f5072d870cea, type: 3}
+  - ControlPath: <Keyboard>/j
+    DeviceFamily: 0
+    Sprite: {fileID: -2577820472799158749, guid: 5d123db30b24d2f4e8d22266ea12d953, type: 3}
+    OutlineSprite: {fileID: 1359505166285963490, guid: 2abef7fa8f346e54aa42df3e7d884e5f, type: 3}
+  - ControlPath: <Keyboard>/k
+    DeviceFamily: 0
+    Sprite: {fileID: 3290407570213495539, guid: a7f6ca15c99e92a468c75d6da1042dd6, type: 3}
+    OutlineSprite: {fileID: 2785905100816200124, guid: 60d6e8f9518483c4a814804643507546, type: 3}
+  - ControlPath: <Keyboard>/l
+    DeviceFamily: 0
+    Sprite: {fileID: 2711562684772605928, guid: 770383d210840674d8066e639654830a, type: 3}
+    OutlineSprite: {fileID: -8133952297499278860, guid: 9f015aebf9b987c4787431e5d56459f9, type: 3}
+  - ControlPath: <Keyboard>/m
+    DeviceFamily: 0
+    Sprite: {fileID: 8162251711410599823, guid: 33e7eeb039f95f94a809988286060780, type: 3}
+    OutlineSprite: {fileID: 2886443980452683078, guid: d6fd5cd624ab4244fb8073f27eab76d0, type: 3}
+  - ControlPath: <Keyboard>/n
+    DeviceFamily: 0
+    Sprite: {fileID: 1613905444216025894, guid: bbf56079b024dfa48b475764a9db29a9, type: 3}
+    OutlineSprite: {fileID: 5921013151950920307, guid: e1480b4c162e2ff4580d95fc2e1cd741, type: 3}
+  - ControlPath: <Keyboard>/o
+    DeviceFamily: 0
+    Sprite: {fileID: 5237277465588018485, guid: 8dd7591fe3144b34ca3d3c8051fc417b, type: 3}
+    OutlineSprite: {fileID: -1072623936383575364, guid: ded7dd9931acc134686a7a42290f1d65, type: 3}
+  - ControlPath: <Keyboard>/p
+    DeviceFamily: 0
+    Sprite: {fileID: 7358378815127608425, guid: 318fbbb36b440e04e8dbeef801bc131f, type: 3}
+    OutlineSprite: {fileID: 3261580950634116286, guid: 9e353f8b9862a5b46a88bda851cdfc4e, type: 3}
+  - ControlPath: <Keyboard>/q
+    DeviceFamily: 0
+    Sprite: {fileID: 1179216485070693450, guid: ef0f16aa2ab67db4c9369d1c4c73de92, type: 3}
+    OutlineSprite: {fileID: 2037274648636611220, guid: af1a0fd54c2dcdf43b8040dbbacf84e7, type: 3}
+  - ControlPath: <Keyboard>/r
+    DeviceFamily: 0
+    Sprite: {fileID: -6780523318993171746, guid: 2d7431f027bc3954d8a9ab67919e5e04, type: 3}
+    OutlineSprite: {fileID: 6831102728419869490, guid: add9a4c463381d548af0bf4464a8fd61, type: 3}
+  - ControlPath: <Keyboard>/s
+    DeviceFamily: 0
+    Sprite: {fileID: -3937758826142331281, guid: 7c368aae04874e442b2ea7817e2ca1b3, type: 3}
+    OutlineSprite: {fileID: 1899110491453617192, guid: 4f3e066d8c69c384cb648ed3b6fda129, type: 3}
+  - ControlPath: <Keyboard>/t
+    DeviceFamily: 0
+    Sprite: {fileID: 3804896374830911662, guid: 405834666d040404588bec0268766dfa, type: 3}
+    OutlineSprite: {fileID: 7571824547623755304, guid: 26de08bb4d2447e4f903d5d7a64f843d, type: 3}
+  - ControlPath: <Keyboard>/u
+    DeviceFamily: 0
+    Sprite: {fileID: 1897869547920896223, guid: 09bb43e9d14d5c141b53cedf26798b86, type: 3}
+    OutlineSprite: {fileID: 5116716462624687380, guid: dd6a7e5f18890ca4f9778d02d3b0bdba, type: 3}
+  - ControlPath: <Keyboard>/v
+    DeviceFamily: 0
+    Sprite: {fileID: -8655167945723465343, guid: 35537ebe1c17b3f428ff56f2b5cd794f, type: 3}
+    OutlineSprite: {fileID: 3513695690666218201, guid: 87b38cadcfcfcf24b97dd93c80375b79, type: 3}
+  - ControlPath: <Keyboard>/w
+    DeviceFamily: 0
+    Sprite: {fileID: 6539619573780045288, guid: 59cb9b3596347c5459fbd99478574e05, type: 3}
+    OutlineSprite: {fileID: 8164263986603422570, guid: 2093970b296c42c4a8ba18026006b51c, type: 3}
+  - ControlPath: <Keyboard>/x
+    DeviceFamily: 0
+    Sprite: {fileID: -1679339380555045785, guid: b98d4be53eababe48b0c52580da805ef, type: 3}
+    OutlineSprite: {fileID: -318118851349933243, guid: 98dbe5f95f428ce47b72ad5afc6dd2f9, type: 3}
+  - ControlPath: <Keyboard>/y
+    DeviceFamily: 0
+    Sprite: {fileID: -2318533488985238692, guid: 258b375b4f60f2245849ef74a47ad6bc, type: 3}
+    OutlineSprite: {fileID: 5717771110271814227, guid: 244af63b4dce4474bac642a9b55467aa, type: 3}
+  - ControlPath: <Keyboard>/z
+    DeviceFamily: 0
+    Sprite: {fileID: 8988070500663906562, guid: 6717961e6d9073044ae748f263ad440e, type: 3}
+    OutlineSprite: {fileID: -4383346106073238713, guid: 9afd820acb2e6104799cce084eefc9e7, type: 3}
+  - ControlPath: <Keyboard>/0
+    DeviceFamily: 0
+    Sprite: {fileID: -298569682275349766, guid: 71a1fd41b72a388459579b945e1aab10, type: 3}
+    OutlineSprite: {fileID: -870846048720882870, guid: 182c7ff37b4ad534e8b092b9a777db2f, type: 3}
+  - ControlPath: <Keyboard>/1
+    DeviceFamily: 0
+    Sprite: {fileID: 2285120093584573513, guid: aef5abebb71dc0e41b69775299c1f591, type: 3}
+    OutlineSprite: {fileID: 6184496068208369749, guid: 471689938c825c14c93a3647f2ace457, type: 3}
+  - ControlPath: <Keyboard>/2
+    DeviceFamily: 0
+    Sprite: {fileID: -4842122482347598607, guid: 076e5367d4cfd864ab05cfa4709ddd3f, type: 3}
+    OutlineSprite: {fileID: -4574316656175975559, guid: 68703f47c75d99843974e7a72de2fae6, type: 3}
+  - ControlPath: <Keyboard>/3
+    DeviceFamily: 0
+    Sprite: {fileID: -7699723923551181482, guid: 09376891d68e5eb44ad88e9851b54746, type: 3}
+    OutlineSprite: {fileID: -5123742556229323452, guid: 232a1c014916a7e4c9f3e8821b55117a, type: 3}
+  - ControlPath: <Keyboard>/4
+    DeviceFamily: 0
+    Sprite: {fileID: 4871772481475680366, guid: 7995c3f422bbde14e9939b881d278846, type: 3}
+    OutlineSprite: {fileID: 8737086354232196867, guid: 2a55a98bf70bced4594179671af7870c, type: 3}
+  - ControlPath: <Keyboard>/5
+    DeviceFamily: 0
+    Sprite: {fileID: 3284144849386901357, guid: 5f6538e7b1cbefc49ac2ac5e41fbd684, type: 3}
+    OutlineSprite: {fileID: -8962942515068954952, guid: b66bdb55188efc347ba6dc4738246850, type: 3}
+  - ControlPath: <Keyboard>/6
+    DeviceFamily: 0
+    Sprite: {fileID: -1550802614037358739, guid: b4a4100326c648d40ba342bbc2943049, type: 3}
+    OutlineSprite: {fileID: 6826315050723519111, guid: 6b120143aa3d8fb4db3d6fe989d7491b, type: 3}
+  - ControlPath: <Keyboard>/7
+    DeviceFamily: 0
+    Sprite: {fileID: 3132562753328626587, guid: c69c355bb2a3ee34d8ace045d91eadae, type: 3}
+    OutlineSprite: {fileID: -7536036234242795209, guid: 8e7b184657ef84e40bf152ca61a50add, type: 3}
+  - ControlPath: <Keyboard>/8
+    DeviceFamily: 0
+    Sprite: {fileID: 890350665705472834, guid: 137107dd824a2ae43ba37ccaa1ac9640, type: 3}
+    OutlineSprite: {fileID: -2920516772439436039, guid: d45f37a324cdcf64a9f25db0454f0db5, type: 3}
+  - ControlPath: <Keyboard>/9
+    DeviceFamily: 0
+    Sprite: {fileID: 4052524382370747962, guid: 079541656c71c654a924b18fe0b9c428, type: 3}
+    OutlineSprite: {fileID: 7382431164420883962, guid: 226a449ad8e8a5d45bf7eccfe3aec458, type: 3}
+  - ControlPath: <Keyboard>/f1
+    DeviceFamily: 0
+    Sprite: {fileID: -5276268084499866289, guid: fd2b9bbe0d413a34baf9d68882075065, type: 3}
+    OutlineSprite: {fileID: 4628455815592262291, guid: 1d6c5a13e7c2f204ab126ebd4ef13585, type: 3}
+  - ControlPath: <Keyboard>/f2
+    DeviceFamily: 0
+    Sprite: {fileID: -8406788298635153352, guid: 4e5900e5a1dec0e44b2aa4578054a85d, type: 3}
+    OutlineSprite: {fileID: -4681907933992147949, guid: 6d0975ce97e89c64bbef2b4612001042, type: 3}
+  - ControlPath: <Keyboard>/f3
+    DeviceFamily: 0
+    Sprite: {fileID: 8009288347919174658, guid: 9b6755d4e04647a478248394a5407594, type: 3}
+    OutlineSprite: {fileID: -7560211229200462126, guid: dc01667a6d1a7c648b22739185cc4e7f, type: 3}
+  - ControlPath: <Keyboard>/f4
+    DeviceFamily: 0
+    Sprite: {fileID: -1380453812768227926, guid: cb0bbaf1b1efd0849a6b4013e4e0bb2f, type: 3}
+    OutlineSprite: {fileID: 5191980233036066174, guid: 9a78274f4996ab1499a4217180e6e841, type: 3}
+  - ControlPath: <Keyboard>/f5
+    DeviceFamily: 0
+    Sprite: {fileID: -5414126393478914263, guid: a33599bd2f6e7504b942ce8ba43ccb3b, type: 3}
+    OutlineSprite: {fileID: 390307470509716662, guid: 4e2edbec998d18f4e97e17a3c5577b72, type: 3}
+  - ControlPath: <Keyboard>/f6
+    DeviceFamily: 0
+    Sprite: {fileID: -2478374994428999686, guid: 583f47a6141c8a7419cba38ba88f2056, type: 3}
+    OutlineSprite: {fileID: -2606032580050957289, guid: 8f5d7fdbcfed5da4bb12f91ab812e8ee, type: 3}
+  - ControlPath: <Keyboard>/f7
+    DeviceFamily: 0
+    Sprite: {fileID: -8021247133056268021, guid: 9842d378a37967c44baec0742023572a, type: 3}
+    OutlineSprite: {fileID: -9106346780308723489, guid: d575768f2d209d54fb631150aa3e7261, type: 3}
+  - ControlPath: <Keyboard>/f8
+    DeviceFamily: 0
+    Sprite: {fileID: 5797952619067910518, guid: 8a6cf99589974b04696e57f3ef9549cd, type: 3}
+    OutlineSprite: {fileID: -7406605414979480122, guid: ceead2cca472f3d478ae2223275033ef, type: 3}
+  - ControlPath: <Keyboard>/f9
+    DeviceFamily: 0
+    Sprite: {fileID: 6301311132233469706, guid: 2f14704b1ce814b46803eb9a08151e83, type: 3}
+    OutlineSprite: {fileID: -28724047140917575, guid: c1ab67c0655e7be449ba4dc775b88335, type: 3}
+  - ControlPath: <Keyboard>/f10
+    DeviceFamily: 0
+    Sprite: {fileID: 3344012895008649251, guid: 3bf77144bc1039c4a9e1ac7fe579fb08, type: 3}
+    OutlineSprite: {fileID: 2094688706806765953, guid: ac804bce10407894eb98dcaf77323acb, type: 3}
+  - ControlPath: <Keyboard>/f11
+    DeviceFamily: 0
+    Sprite: {fileID: 5868078030359579539, guid: 72c926af4ed572c45855cfda5cd9ad89, type: 3}
+    OutlineSprite: {fileID: -5607168265959203104, guid: 201ff03c1823f63458dd3accc37a16fe, type: 3}
+  - ControlPath: <Keyboard>/f12
+    DeviceFamily: 0
+    Sprite: {fileID: -3131574434052127199, guid: 8b5be43c4fe879f44b5b57f3cf0cef24, type: 3}
+    OutlineSprite: {fileID: -7418664357557115375, guid: 0232b0a6c8ec87241b1d3da2af7d2a19, type: 3}
+  - ControlPath: <Keyboard>/space
+    DeviceFamily: 0
+    Sprite: {fileID: -557078281788634498, guid: 671d154dc289aee4594ad698f09e4651, type: 3}
+    OutlineSprite: {fileID: 8151018945953936088, guid: ae373d8fb82962d438d9a6167d41d62d, type: 3}
+  - ControlPath: <Keyboard>/tab
+    DeviceFamily: 0
+    Sprite: {fileID: 2363609691092413705, guid: e4988dcd7960e6745a03fe975b3c8928, type: 3}
+    OutlineSprite: {fileID: -6553714960084530204, guid: 4f1da1c9b6c8019498144768f7d505cb, type: 3}
+  - ControlPath: <Keyboard>/escape
+    DeviceFamily: 0
+    Sprite: {fileID: 5161238624427270819, guid: dcef7355f2a1fe744a12d2c9641f053b, type: 3}
+    OutlineSprite: {fileID: 257814157185403840, guid: a79cdbbaab5aac74faf70376ec45fc75, type: 3}
+  - ControlPath: <Keyboard>/enter
+    DeviceFamily: 0
+    Sprite: {fileID: -4761915745340555039, guid: 83259a53841ddbf4b9bd7faf469a9aef, type: 3}
+    OutlineSprite: {fileID: 6985477298336433365, guid: ce07d85ffb4c3134fb5e3f4788ea0d85, type: 3}
+  - ControlPath: <Keyboard>/backspace
+    DeviceFamily: 0
+    Sprite: {fileID: 8086792615903017955, guid: 5f72ea7ab4650684483aaa86f9278db5, type: 3}
+    OutlineSprite: {fileID: 7724858847754134941, guid: a59ed74924617a143ad7349f0a06bf9f, type: 3}
+  - ControlPath: <Keyboard>/leftShift
+    DeviceFamily: 0
+    Sprite: {fileID: -465843913026089529, guid: 08e4ac6567c39ca44b38e80ddc971b78, type: 3}
+    OutlineSprite: {fileID: -1044704265581600678, guid: 04511b038c8602944a26f7df2e6da23d, type: 3}
+  - ControlPath: <Keyboard>/rightShift
+    DeviceFamily: 0
+    Sprite: {fileID: -465843913026089529, guid: 08e4ac6567c39ca44b38e80ddc971b78, type: 3}
+    OutlineSprite: {fileID: -1044704265581600678, guid: 04511b038c8602944a26f7df2e6da23d, type: 3}
+  - ControlPath: <Keyboard>/leftCtrl
+    DeviceFamily: 0
+    Sprite: {fileID: 3795127328408915156, guid: b85532d40adff1e49a3d10afee7d1467, type: 3}
+    OutlineSprite: {fileID: 3930999876306290295, guid: d9e2c8d7aba2c3a47ac920f03ba29f2d, type: 3}
+  - ControlPath: <Keyboard>/rightCtrl
+    DeviceFamily: 0
+    Sprite: {fileID: 3795127328408915156, guid: b85532d40adff1e49a3d10afee7d1467, type: 3}
+    OutlineSprite: {fileID: 3930999876306290295, guid: d9e2c8d7aba2c3a47ac920f03ba29f2d, type: 3}
+  - ControlPath: <Keyboard>/leftAlt
+    DeviceFamily: 0
+    Sprite: {fileID: -8537438008601397705, guid: 3461ca0ddcc2b1a4d9d5b2246c20276b, type: 3}
+    OutlineSprite: {fileID: -2378878973290720388, guid: 110af06ab2a085f40994e69daf45bad4, type: 3}
+  - ControlPath: <Keyboard>/rightAlt
+    DeviceFamily: 0
+    Sprite: {fileID: -8537438008601397705, guid: 3461ca0ddcc2b1a4d9d5b2246c20276b, type: 3}
+    OutlineSprite: {fileID: -2378878973290720388, guid: 110af06ab2a085f40994e69daf45bad4, type: 3}
+  - ControlPath: <Keyboard>/upArrow
+    DeviceFamily: 0
+    Sprite: {fileID: 2349417091975035521, guid: 9a2f40dc5af1d2a4cbb093ff716fd8c0, type: 3}
+    OutlineSprite: {fileID: -7376450374345124491, guid: 042c78f4f5c2a504f9b097c941c9d7dd, type: 3}
+  - ControlPath: <Keyboard>/downArrow
+    DeviceFamily: 0
+    Sprite: {fileID: 5154032583816780984, guid: 7d8f0bfc426d7f1489023075b77d991b, type: 3}
+    OutlineSprite: {fileID: 7538607853240362647, guid: 1159b2868625b1f4fb2aa64e0fe6c988, type: 3}
+  - ControlPath: <Keyboard>/leftArrow
+    DeviceFamily: 0
+    Sprite: {fileID: -3607151359317351652, guid: 54555282d074fc94faf46eecfa7aeba2, type: 3}
+    OutlineSprite: {fileID: -4083143298681494050, guid: e559ba4a1d1f1794b9e8bd509ed39a33, type: 3}
+  - ControlPath: <Keyboard>/rightArrow
+    DeviceFamily: 0
+    Sprite: {fileID: -4797783203767385232, guid: a97b9c7cc048a6d43a7e5e8e08680e18, type: 3}
+    OutlineSprite: {fileID: -625188912391450670, guid: fadfe7faa46739e46ac6a42c0b25fb56, type: 3}
+  - ControlPath: <Mouse>/leftButton
+    DeviceFamily: 0
+    Sprite: {fileID: 4721984945286338058, guid: 1097c862a7291b3439ff106475a5c317, type: 3}
+    OutlineSprite: {fileID: 316446807246356010, guid: 44da34c9fdd3c064a81d40a46107731c, type: 3}
+  - ControlPath: <Mouse>/rightButton
+    DeviceFamily: 0
+    Sprite: {fileID: -4914911570186814470, guid: 2f3625ed9cc556f4a8a86ea0d5ea8785, type: 3}
+    OutlineSprite: {fileID: -3288219961904825860, guid: 99ba7e4a41aae4d40a6fef839c323085, type: 3}
+  - ControlPath: <Mouse>/middleButton
+    DeviceFamily: 0
+    Sprite: {fileID: 769054023411251779, guid: e67222236cf7e06419c34fa7cb8ef7d0, type: 3}
+    OutlineSprite: {fileID: 6013928997241227, guid: a32895ace73d23840a850555fdfbb28d, type: 3}
+  - ControlPath: <Mouse>/scroll
+    DeviceFamily: 0
+    Sprite: {fileID: 4157215641068919267, guid: 59b0e237e1d9b9c45af94f3077843b6f, type: 3}
+    OutlineSprite: {fileID: -8432231937091379629, guid: 5b831b8436b5f2946bd41263ed2c4271, type: 3}
+  - ControlPath: <Mouse>/forwardButton
+    DeviceFamily: 0
+    Sprite: {fileID: 236718682393994631, guid: de28a135432fdbb4d880326ae029f842, type: 3}
+    OutlineSprite: {fileID: 7060638152150960546, guid: d1a880390e3db764eb78aa8ea3970b1f, type: 3}
+  - ControlPath: <Mouse>/backButton
+    DeviceFamily: 0
+    Sprite: {fileID: -4204200759116492266, guid: 49cb2785e47beca4ab11cdfc3150d3a5, type: 3}
+    OutlineSprite: {fileID: -3932185279881590340, guid: 4487645ded9912549a79bceb95e3ed89, type: 3}
+  - ControlPath: <Gamepad>/buttonSouth
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 23787b67f22bddb4fa277cd893eee672, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 70622b15c56c8c24cb65f3b99a4cab90, type: 3}
+  - ControlPath: <Gamepad>/buttonEast
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 03c75ef72692b2646a2eeecedc5fd7d6, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 7e19d00a05082a34080f321c14cf5e58, type: 3}
+  - ControlPath: <Gamepad>/buttonWest
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 6d899c39093cc0b42bfb2533ed847493, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: d4c9a0923215b294f95a9367a14f1d77, type: 3}
+  - ControlPath: <Gamepad>/buttonNorth
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 5debb95f794194d4494f35516d401e69, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: ac235fec6ee8fd244a910394f21f76b5, type: 3}
+  - ControlPath: <Gamepad>/leftShoulder
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: d322eeddb5661d046bdda4c24f22ee60, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 89397d9264a4cbd479fc69731123600d, type: 3}
+  - ControlPath: <Gamepad>/rightShoulder
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 74081e30919d7cd489bf07c36a1100cc, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 2bdb68543a6d1d541bd06c959989dfeb, type: 3}
+  - ControlPath: <Gamepad>/leftTrigger
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: f4dcb5d796394324cb299085be387d84, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 9ed160e8bec550a47ad63b268fd467ca, type: 3}
+  - ControlPath: <Gamepad>/rightTrigger
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 75959bd40b4649a4482d034f5c5e88d9, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 686e6dd55c2885047bd66c71916fcb15, type: 3}
+  - ControlPath: <Gamepad>/leftStickPress
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 887018999badf254e96db4325112cd5a, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 451d10847ed94034690a49bb6ffdfc0b, type: 3}
+  - ControlPath: <Gamepad>/rightStickPress
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 946cebf66e73197428f4ab79893efb1c, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 002867eb6e2f3b748aa7c39f94ab4081, type: 3}
+  - ControlPath: <Gamepad>/dpad/up
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 32c8b368df23ee04387ff459d729751b, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: e96c4bb0f909c294e94491b570396500, type: 3}
+  - ControlPath: <Gamepad>/dpad/down
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 21f9320a84d150c4da923a2bfacfd7b7, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 6bee247cb31e1564e836c7428c27c739, type: 3}
+  - ControlPath: <Gamepad>/dpad/left
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: c898303ddff618b4293911e61bfd9a62, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: f20f9e668854e4c488a33516628006f8, type: 3}
+  - ControlPath: <Gamepad>/dpad/right
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 6fca26bba2ad9a64088e92647bc11755, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 46bdb7279cc77784cae12a74012b7b8d, type: 3}
+  - ControlPath: <Gamepad>/start
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 8f1447bc9b6b1ec4885a3a40287a76fe, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: a19e2f8aeeacd7c43814133ba739f697, type: 3}
+  - ControlPath: <Gamepad>/select
+    DeviceFamily: 1
+    Sprite: {fileID: 21300000, guid: 7a774c668367d544789b3a76c47de730, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: df171cd72c82cae49891fae96edefd4f, type: 3}
+  - ControlPath: <Gamepad>/buttonSouth
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 904080f8a998c784a9568ae7521dc42a, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 23a5efb8e4bab464eb62cfda6a62b525, type: 3}
+  - ControlPath: <Gamepad>/buttonEast
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 2b42723da805ec24cb4c396d33a2024c, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: f7ca68ffa955b954a8560705d0f33cf8, type: 3}
+  - ControlPath: <Gamepad>/buttonWest
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 14c56a69bbf4a0a4bb2ded9796f1c874, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 19ad28b5c4c88214aa475d2a0d8cec0a, type: 3}
+  - ControlPath: <Gamepad>/buttonNorth
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 93359c845f16e19489001a4e15d8a53a, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 4eb1317b6ed05ad409b74e105fce08f2, type: 3}
+  - ControlPath: <Gamepad>/leftShoulder
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: c5f3710c95cfdc84ab2c98f7211e4092, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 12cff7c25659d1c42a245243726d805a, type: 3}
+  - ControlPath: <Gamepad>/rightShoulder
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 05e0f0e2881222c4d9439654a9fe7daa, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 58d717e4a74931d4590c9729c200a5fe, type: 3}
+  - ControlPath: <Gamepad>/leftTrigger
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 39ee732784f9b5f46bf1cce2a7a7b947, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: bf4d30b7c7b8f9d4f9edfa0fc8d1d1a5, type: 3}
+  - ControlPath: <Gamepad>/rightTrigger
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 3e628fba533e07643a8d0bab665df673, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 78cdcb98412a6c4448827facd5695001, type: 3}
+  - ControlPath: <Gamepad>/leftStickPress
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 4320087334f5e194fb925f7a573edf61, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 3e0ac3f49dd26264889e471313fbd784, type: 3}
+  - ControlPath: <Gamepad>/rightStickPress
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: bfd0fe7ecfe9c72408b0570cee0743f4, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 026131bd38426c14494765266279b78b, type: 3}
+  - ControlPath: <Gamepad>/dpad/up
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: ae2ef7c120b90524fa7b9f47e6c18196, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 1b5de8b83d87ad140b7803548ee4c27b, type: 3}
+  - ControlPath: <Gamepad>/dpad/down
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 712372fac6cfd534683f852dc2b12b91, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: d704cf6c760e7774586259c14bc655e1, type: 3}
+  - ControlPath: <Gamepad>/dpad/left
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 3aadeb70561631343bb1e832404ea87c, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 908e17e3fb0af4643b56809be810723b, type: 3}
+  - ControlPath: <Gamepad>/dpad/right
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: 2a7da6f3507885f4b987d8cae66df76c, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: c71167fd1edd06346b1b3f5afd10233a, type: 3}
+  - ControlPath: <Gamepad>/start
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: beb4eafe0e428044994b27039874589c, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: 936d5d782f1f4f94fa13c3f5a20bfa5d, type: 3}
+  - ControlPath: <Gamepad>/select
+    DeviceFamily: 2
+    Sprite: {fileID: 21300000, guid: bcaae5b53102ce34d8cda62957c4f7c7, type: 3}
+    OutlineSprite: {fileID: 21300000, guid: c386d38be54f55543b9ac45af0b09def, type: 3}

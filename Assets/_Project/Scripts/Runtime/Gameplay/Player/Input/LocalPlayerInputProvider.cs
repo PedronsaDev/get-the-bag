@@ -1,3 +1,4 @@
+using System;
 using Project.Core.Input;
 using Project.Core.UI;
 using Project.Logging;
@@ -7,13 +8,15 @@ using UnityEngine.InputSystem;
 
 namespace Project.Player.Input
 {
+// Runs before PlayerFacade (-100), Camera (0), and Locomotion (10) so gameplay systems read one cached frame snapshot.
+[DefaultExecutionOrder(-200)]
 public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
 {
     [Header("Settings")]
     [SerializeField] private float _lookSensitivity = 0.5f;
     [SerializeField] private bool _invertY;
     [SerializeField] private bool _enableCursorLock = true;
-    
+
     public float SensitivityMultiplier { get; set; } = 1.0f;
 
     public float LookSensitivity
@@ -27,17 +30,17 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
         get => _invertY;
         set => _invertY = value;
     }
-    
-    [Header("Input Action Asset")] 
+
+    [Header("Input Action Asset")]
     [SerializeField] private InputActionAsset _inputActions;
 
-    [Header("Action Map Configuration")] 
+    [Header("Action Map Configuration")]
     [SerializeField] private string _playerActionMapName = "Player";
     [SerializeField] private string _uiActionMapName = "UI";
 
     private InputActionMap _playerMap;
     private InputActionMap _uiMap;
-    
+
     private InputAction _moveAction;
     private InputAction _lookAction;
     private InputAction _attackAction;
@@ -47,30 +50,27 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
     private InputAction _crouchAction;
     private InputAction _jumpAction;
     private InputAction _sprintAction;
-    private InputAction _grenadeAction;
-    private InputAction _skillAction;
-    private InputAction _meleeAction;
-    private InputAction _pingAction;
     private InputAction _slot1Action;
     private InputAction _slot2Action;
-    private InputAction _slot3Action;
-    private InputAction _slot4Action;
-    private InputAction _playerInventoryAction;
     private InputAction _dropBagAction;
-    
     private InputAction _cancelAction;
-    private InputAction _uiInventoryAction;
-    private InputAction _dropItemAction;
-    private InputAction _favoriteItemAction;
-    private InputAction _trashItemAction;
-    private InputAction _dropAllTrashAction;
-    
+
+    private PlayerInputData _cachedInput;
+    private int _cachedFrame = -1;
+    private InputControlPrompt _interactPrompt = InputControlPrompt.DefaultInteract;
+
+    public InputControlPrompt InteractPrompt => _interactPrompt;
+    public string InteractKeyDisplayName => _interactPrompt.DisplayName;
+    public InputDeviceFamily ActiveDeviceFamily => _interactPrompt.DeviceFamily;
+    public event Action<string> OnInteractKeyDisplayNameChanged;
+    public event Action<InputControlPrompt> OnInteractPromptChanged;
+
     protected override void OnSpawned()
     {
-        this.enabled = isOwner;
+        enabled = isOwner;
         if (!isOwner)
             return;
-        
+
         UIBlockerSystem.CursorLockPolicy = ApplyCursorLockState;
 
         if (_enableCursorLock && !UIBlockerSystem.IsCursorUnlocked)
@@ -83,33 +83,44 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
-        
+
         InitializeActions();
         _playerMap?.Enable();
         _uiMap?.Enable();
-
+        InputSystem.onActionChange += HandleActionChange;
+        RefreshInteractKeyDisplayName();
+        _cachedFrame = -1;
+        _cachedInput = PlayerInputData.Empty;
     }
 
     protected override void OnDespawned()
     {
         if (!isOwner)
             return;
-        
+
+        InputSystem.onActionChange -= HandleActionChange;
+
         if (UIBlockerSystem.CursorLockPolicy == ApplyCursorLockState)
-        {
             UIBlockerSystem.CursorLockPolicy = null;
-        }
 
         _playerMap?.Disable();
         _uiMap?.Disable();
+        _cachedInput = PlayerInputData.Empty;
+        _cachedFrame = -1;
+    }
+
+    protected override void OnDestroy()
+    {
+        InputSystem.onActionChange -= HandleActionChange;
+        base.OnDestroy();
     }
 
     private void InitializeActions()
     {
         if (!_inputActions)
         {
-            AppLog.LogWarning(LogChannel.Player, $"[{nameof(LocalPlayerInputProvider)}] No InputActionAsset assigned on {gameObject.name}.",
-                this);
+            AppLog.LogWarning(LogChannel.Player,
+                $"[{nameof(LocalPlayerInputProvider)}] No InputActionAsset assigned on {gameObject.name}.", this);
             return;
         }
 
@@ -132,96 +143,77 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
         _crouchAction = _playerMap.FindAction("Crouch");
         _jumpAction = _playerMap.FindAction("Jump");
         _sprintAction = _playerMap.FindAction("Sprint");
-        _grenadeAction = _playerMap.FindAction("Grenade");
-        _skillAction = _playerMap.FindAction("Skill");
-        _meleeAction = _playerMap.FindAction("Melee");
-        _pingAction = _playerMap.FindAction("Ping");
         _slot1Action = _playerMap.FindAction("WeaponSlot1");
         _slot2Action = _playerMap.FindAction("WeaponSlot2");
-        _slot3Action = _playerMap.FindAction("WeaponSlot3");
-        _slot4Action = _playerMap.FindAction("WeaponSlot4");
-        _playerInventoryAction = _playerMap.FindAction("Inventory");
         _dropBagAction = _playerMap.FindAction("DropBag");
 
         if (_uiMap != null)
-        {
             _cancelAction = _uiMap.FindAction("Cancel");
-            _uiInventoryAction = _uiMap.FindAction("Inventory");
-            _dropItemAction = _uiMap.FindAction("DropItem");
-            _favoriteItemAction = _uiMap.FindAction("FavoriteItem");
-            _trashItemAction = _uiMap.FindAction("TrashItem");
-            _dropAllTrashAction = _uiMap.FindAction("DropAllTrash");
-        }
     }
 
     private void Update()
     {
         if (!isOwner) return;
 
+        RefreshActiveDeviceIfChanged();
         UpdateUIInputs();
+        RefreshFrameInput();
     }
 
     private void UpdateUIInputs()
     {
         if (PedronsaDev.Console.Console.IsOpen)
+        {
+            UIInput.CancelPressed = false;
             return;
-        
+        }
+
         bool cancelPressed = _cancelAction != null && _cancelAction.WasPressedThisFrame();
-        
-        bool invPressed = (_uiInventoryAction != null && _uiInventoryAction.WasPressedThisFrame())
-                       || (_playerInventoryAction != null && _playerInventoryAction.WasPressedThisFrame());
-        
-        bool dropPressed = _dropItemAction != null && _dropItemAction.WasPressedThisFrame();
-        bool favPressed = _favoriteItemAction != null && _favoriteItemAction.WasPressedThisFrame();
-        bool trashPressed = _trashItemAction != null && _trashItemAction.WasPressedThisFrame();
-        bool dropAllTrashPressed = _dropAllTrashAction != null && _dropAllTrashAction.WasPressedThisFrame();
-
         UIInput.CancelPressed = cancelPressed;
-        UIInput.ToggleInventoryPressed = invPressed;
-        UIInput.DropItemPressed = dropPressed;
-        UIInput.FavoriteItemPressed = favPressed;
-        UIInput.TrashItemPressed = trashPressed;
-        UIInput.DropAllTrashPressed = dropAllTrashPressed;
 
-        if (cancelPressed)
-        {
+        if (!cancelPressed)
+            return;
+
+        // Close any open cancelable window first; only fire OnCancel (e.g. open Pause menu) if nothing closed.
+        if (!UIBlockerSystem.TryCloseTopBlocker())
             UIInput.TriggerCancel();
-            UIBlockerSystem.TryCloseTopBlocker();
-        }
-
-        if (invPressed)
-        {
-            UIInput.TriggerToggleInventory();
-        }
-
-        if (dropPressed) UIInput.TriggerDropItem();
-        if (favPressed) UIInput.TriggerFavoriteItem();
-        if (trashPressed) UIInput.TriggerTrashItem();
-        if (dropAllTrashPressed) UIInput.TriggerDropAllTrash();
     }
 
     public PlayerInputData GetCurrentInput()
     {
-        if (PedronsaDev.Console.Console.IsOpen)
+        if (!isOwner)
             return PlayerInputData.Empty;
+
+        if (_cachedFrame != Time.frameCount)
+            RefreshFrameInput();
+
+        return _cachedInput;
+    }
+
+    private void RefreshFrameInput()
+    {
+        _cachedFrame = Time.frameCount;
+
+        if (PedronsaDev.Console.Console.IsOpen)
+        {
+            _cachedInput = PlayerInputData.Empty;
+            return;
+        }
 
         bool movementBlocked = UIBlockerSystem.IsMovementBlocked;
         bool lookBlocked = UIBlockerSystem.IsLookBlocked;
         bool actionsBlocked = UIBlockerSystem.IsActionsBlocked;
 
         Vector2 rawLook = lookBlocked ? Vector2.zero : (_lookAction?.ReadValue<Vector2>() ?? Vector2.zero);
-        var scaledLookSensitivity = _lookSensitivity * 0.1f;
+        float scaledLookSensitivity = _lookSensitivity * 0.1f * SensitivityMultiplier;
         Vector2 scaledLook = new Vector2(
-            rawLook.x * scaledLookSensitivity * SensitivityMultiplier,
-            rawLook.y * scaledLookSensitivity * (_invertY ? -1f : 1f) * SensitivityMultiplier
+            rawLook.x * scaledLookSensitivity,
+            rawLook.y * scaledLookSensitivity * (_invertY ? -1f : 1f)
         );
 
         Vector2 moveVector = movementBlocked ? Vector2.zero : (_moveAction?.ReadValue<Vector2>() ?? Vector2.zero);
 
-        bool invPressed = (_playerInventoryAction != null && _playerInventoryAction.WasPressedThisFrame())
-                       || (_uiInventoryAction != null && _uiInventoryAction.WasPressedThisFrame());
-
-        return new PlayerInputData
+        _cachedInput = new PlayerInputData
         {
             MoveVector = moveVector,
             LookVector = scaledLook,
@@ -237,19 +229,13 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
             AimHeld = !actionsBlocked && _aimAction != null && _aimAction.IsPressed(),
 
             ReloadPressed = !actionsBlocked && _reloadAction != null && _reloadAction.WasPressedThisFrame(),
-            GrenadePressed = !actionsBlocked && _grenadeAction != null && _grenadeAction.WasPressedThisFrame(),
-            SkillPressed = !actionsBlocked && _skillAction != null && _skillAction.WasPressedThisFrame(),
-            MeleePressed = !actionsBlocked && _meleeAction != null && _meleeAction.WasPressedThisFrame(),
-            PingPressed = !actionsBlocked && _pingAction != null && _pingAction.WasPressedThisFrame(),
-            
+
             InteractPressed = !actionsBlocked && _interactAction != null && _interactAction.WasPressedThisFrame(),
             InteractHeld = !actionsBlocked && _interactAction != null && _interactAction.IsPressed(),
-            
+
             DropBagHeld = !actionsBlocked && _dropBagAction != null && _dropBagAction.IsPressed(),
             DropBagReleased = !actionsBlocked && _dropBagAction != null && _dropBagAction.WasReleasedThisFrame(),
-            
-            
-            InventoryPressed = invPressed,
+
             WeaponSlotPressed = actionsBlocked ? 0 : GetWeaponSlotPressed(),
         };
     }
@@ -272,19 +258,136 @@ public class LocalPlayerInputProvider : NetworkBehaviour, IPlayerInputProvider
     {
         if (_slot1Action != null && _slot1Action.WasPressedThisFrame()) return 1;
         if (_slot2Action != null && _slot2Action.WasPressedThisFrame()) return 2;
-        if (_slot3Action != null && _slot3Action.WasPressedThisFrame()) return 3;
-        if (_slot4Action != null && _slot4Action.WasPressedThisFrame()) return 4;
         return 0;
     }
-    
-    public void RegisterUIBlocker(IInputBlocker blocker)
+
+    public void RegisterUIBlocker(IInputBlocker blocker) => UIBlockerSystem.Register(blocker);
+
+    public void UnregisterUIBlocker(IInputBlocker blocker) => UIBlockerSystem.Unregister(blocker);
+
+    private void HandleActionChange(object obj, InputActionChange change)
     {
-        UIBlockerSystem.Register(blocker);
+        if (change is InputActionChange.BoundControlsChanged or InputActionChange.ActionPerformed)
+        {
+            if (change == InputActionChange.ActionPerformed && obj is InputAction performed && performed != _interactAction)
+                return;
+
+            RefreshInteractKeyDisplayName();
+        }
     }
 
-    public void UnregisterUIBlocker(IInputBlocker blocker)
+    public InputControlPrompt ResolveActionPrompt(string actionName)
     {
-        UIBlockerSystem.Unregister(blocker);
+        var action = _playerMap?.FindAction(actionName);
+        return ResolveBindingPrompt(action, DetectActiveDeviceFamily());
+    }
+
+    private void RefreshActiveDeviceIfChanged()
+    {
+        var currentFamily = DetectActiveDeviceFamily();
+        if (currentFamily != _interactPrompt.DeviceFamily)
+            RefreshInteractKeyDisplayName();
+    }
+
+    public void RefreshInteractKeyDisplayName()
+    {
+        var resolved = ResolveBindingPrompt(_interactAction, DetectActiveDeviceFamily());
+        if (_interactPrompt.Equals(resolved))
+            return;
+
+        bool labelChanged = !string.Equals(_interactPrompt.DisplayName, resolved.DisplayName, StringComparison.Ordinal);
+        _interactPrompt = resolved;
+        OnInteractPromptChanged?.Invoke(_interactPrompt);
+        if (labelChanged)
+            OnInteractKeyDisplayNameChanged?.Invoke(_interactPrompt.DisplayName);
+    }
+
+    public static InputDeviceFamily DetectActiveDeviceFamily()
+    {
+        var gamepad = Gamepad.current;
+        if (gamepad == null)
+            return InputDeviceFamily.KeyboardMouse;
+
+        double kbmLastTime = Math.Max(
+            Keyboard.current?.lastUpdateTime ?? -1d,
+            Mouse.current?.lastUpdateTime ?? -1d);
+
+        if (gamepad.lastUpdateTime <= kbmLastTime)
+            return InputDeviceFamily.KeyboardMouse;
+
+        return IsPlayStationGamepad(gamepad)
+            ? InputDeviceFamily.PlayStation
+            : InputDeviceFamily.Xbox;
+    }
+
+    private static bool IsPlayStationGamepad(Gamepad gamepad)
+    {
+        if (gamepad == null) return false;
+
+        string layout = gamepad.layout ?? string.Empty;
+        string manufacturer = gamepad.description.manufacturer ?? string.Empty;
+        string product = gamepad.description.product ?? string.Empty;
+
+        return layout.IndexOf("DualShock", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               layout.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               manufacturer.IndexOf("Sony", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               product.IndexOf("PlayStation", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               product.IndexOf("DualSense", StringComparison.OrdinalIgnoreCase) >= 0 ||
+               product.IndexOf("DualShock", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static InputControlPrompt ResolveBindingPrompt(InputAction action, InputDeviceFamily family)
+    {
+        if (action == null)
+            return InputControlPrompt.DefaultInteract;
+
+        const InputBinding.DisplayStringOptions options = InputBinding.DisplayStringOptions.DontIncludeInteractions;
+        string targetGroup = family == InputDeviceFamily.KeyboardMouse ? "Keyboard&Mouse" : "Gamepad";
+
+        string controlPath = FindEffectiveBindingPath(action, targetGroup);
+        string display = action.GetBindingDisplayString(options, group: targetGroup);
+
+        if (string.IsNullOrEmpty(display))
+            display = action.GetBindingDisplayString(options);
+
+        if (string.IsNullOrEmpty(display))
+            display = "F";
+
+        int separator = display.IndexOf('|');
+        if (separator > 0)
+            display = display.Substring(0, separator);
+
+        display = display.Trim();
+        if (display.Length == 1)
+            display = display.ToUpperInvariant();
+
+        return new InputControlPrompt(display, controlPath, family);
+    }
+
+    private static string FindEffectiveBindingPath(InputAction action, string targetGroup)
+    {
+        var bindings = action.bindings;
+        string fallback = string.Empty;
+
+        for (int i = 0; i < bindings.Count; i++)
+        {
+            var binding = bindings[i];
+            if (binding.isComposite || binding.isPartOfComposite)
+                continue;
+
+            string path = binding.effectivePath;
+            if (string.IsNullOrEmpty(path))
+                continue;
+
+            if (string.IsNullOrEmpty(fallback))
+                fallback = path;
+
+            if (!string.IsNullOrEmpty(binding.groups) &&
+                binding.groups.IndexOf(targetGroup, StringComparison.OrdinalIgnoreCase) >= 0)
+                return path;
+        }
+
+        return fallback;
     }
 }
 }

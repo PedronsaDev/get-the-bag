@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Project.Core.Interaction;
 using PurrNet;
 using UnityEngine;
@@ -6,13 +7,17 @@ using UnityEngine.Events;
 namespace Project.Combat.Props
 {
 [RequireComponent(typeof(Collider))]
-public class NetworkedToggle : NetworkBehaviour, IInteractable
+public class NetworkedToggle : NetworkedInteractableBehaviour
 {
+    public const string ToggleOptionId = "toggle";
+    private const float MaxServerToggleDistance = 5.0f;
+
     [Header("Prompts")]
-    [SerializeField] private string _targetName = "Switch";
-    [SerializeField] private string _onPrompt = "[F] Turn Off";
-    [SerializeField] private string _offPrompt = "[F] Turn On";
-    [SerializeField] private Color _accentColor = Color.white;
+    [SerializeField] private string _onPrompt = "Turn Off";
+    [SerializeField] private string _offPrompt = "Turn On";
+    [SerializeField] private InteractionTrigger _trigger = InteractionTrigger.Press;
+    [SerializeField, Min(0.1f)] private float _holdDuration = 0.75f;
+    [SerializeField] private InteractionHoldPolicy _holdPolicy;
 
     [Header("Targets (applied on every peer)")]
     [SerializeField] private bool _startOn = true;
@@ -25,19 +30,20 @@ public class NetworkedToggle : NetworkBehaviour, IInteractable
 
     public bool On => isSpawned ? IsOn.value : _localOn;
 
-    public string InteractionPrompt => On ? _onPrompt : _offPrompt;
-    public string HoldPrompt => string.Empty;
-    public string TargetName => _targetName;
-    public string Subtext => On ? "On" : "Off";
-    public Color AccentColor => _accentColor;
-    public InteractionMode Mode => InteractionMode.Instant;
-    public float HoldDuration => 0f;
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Switch" : _targetName;
+    public override string Subtext => On ? "On" : "Off";
 
-    private void Awake()
+    protected override void Reset()
     {
+        base.Reset();
+        _targetName = "Switch";
+        _priority = InteractionPriority.Low;
+    }
+
+    protected override void Awake()
+    {
+        base.Awake();
         _localOn = _startOn;
-        int layer = LayerMask.NameToLayer("Interactable");
-        if (layer >= 0) gameObject.layer = layer;
         IsOn.onChanged += Apply;
     }
 
@@ -60,23 +66,46 @@ public class NetworkedToggle : NetworkBehaviour, IInteractable
 
     private void Apply(bool on)
     {
-        foreach (var go in _enableWhenOn)
-            if (go) go.SetActive(on);
-
-        foreach (var src in _audioWhenOn)
+        if (_enableWhenOn != null)
         {
-            if (!src) continue;
-            if (on && !src.isPlaying) src.Play();
-            else if (!on) src.Stop();
+            foreach (var go in _enableWhenOn)
+                if (go) go.SetActive(on);
+        }
+
+        if (_audioWhenOn != null)
+        {
+            foreach (var src in _audioWhenOn)
+            {
+                if (!src) continue;
+                if (on && !src.isPlaying) src.Play();
+                else if (!on) src.Stop();
+            }
         }
 
         _onChanged?.Invoke(on);
     }
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false) => interactor != null;
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false) => string.Empty;
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
+    {
+        string label = On ? _onPrompt : _offPrompt;
+        bool allowed = context.InteractorGameObject != null;
 
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
+        if (_trigger == InteractionTrigger.Hold)
+        {
+            options.Add(InteractionOption.Hold(
+                ToggleOptionId,
+                label,
+                _holdDuration,
+                isEnabled: allowed,
+                holdPolicy: _holdPolicy));
+        }
+        else
+        {
+            options.Add(InteractionOption.Press(ToggleOptionId, label, isEnabled: allowed));
+        }
+    }
+
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
         if (!isSpawned)
         {
@@ -90,12 +119,12 @@ public class NetworkedToggle : NetworkBehaviour, IInteractable
     }
 
     [ServerRpc(requireOwnership: false)]
-    private void RpcToggle()
+    private void RpcToggle(RPCInfo info = default)
     {
+        if (!TryValidateServerSender(info, out _, MaxServerToggleDistance))
+            return;
+
         IsOn.value = !IsOn.value;
     }
-
-    public void OnHoverEnter(IPlayerInteractor interactor) { }
-    public void OnHoverExit(IPlayerInteractor interactor) { }
 }
 }

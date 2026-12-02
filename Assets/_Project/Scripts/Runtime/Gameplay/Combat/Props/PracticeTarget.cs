@@ -71,7 +71,7 @@ public class PracticeTarget : NetworkBehaviour, IDamageable
             SetDown(true);
         }
 
-        return new DamageResult
+        var result = new DamageResult
         {
             Applied = true,
             RawDamage = payload.Amount,
@@ -84,6 +84,17 @@ public class PracticeTarget : NetworkBehaviour, IDamageable
             AttackerId = payload.AttackerId,
             RemainingHealth = _health
         };
+
+        if (isSpawned) RpcNotifyDamage(result);
+        else DamageFeedbackBus.Raise(in result);
+
+        return result;
+    }
+
+    [ObserversRpc(runLocally: true)]
+    private void RpcNotifyDamage(DamageResult result)
+    {
+        DamageFeedbackBus.Raise(in result);
     }
 
     private void StandUp()

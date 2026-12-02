@@ -19,6 +19,17 @@ namespace Project.Core.UI
         public static event Action<bool> OnBlockerStateChanged;
         public static event Action OnBlockerStackChanged;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _activeBlockers.Clear();
+            CursorLockPolicy = null;
+            OnBlockerRegistered = null;
+            OnBlockerUnregistered = null;
+            OnBlockerStateChanged = null;
+            OnBlockerStackChanged = null;
+        }
+
         public static IReadOnlyList<IInputBlocker> ActiveBlockers
         {
             get
