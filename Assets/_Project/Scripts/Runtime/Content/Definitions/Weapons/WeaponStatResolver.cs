@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Project.Content;
 using Project.Logging;
+using UnityEngine;
 
 namespace Project.Definitions.Weapons
 {
@@ -17,6 +19,162 @@ public static class WeaponStatResolver
         out string[] canonicalIds, bool strictValidation)
     {
         ValidateBaseStats(weapon);
+        var compatible = BuildCompatibleLookup(weapon, strictValidation);
+        var resolvedAttachments = new List<WeaponAttachmentDefinition>();
+
+        if (attachmentIds != null)
+        {
+            for (int i = 0; i < attachmentIds.Count; i++)
+            {
+                var id = attachmentIds[i];
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    if (strictValidation) throw new ArgumentException("Attachment IDs cannot be empty.");
+                    continue;
+                }
+
+                if (!compatible.TryGetValue(id, out var attachment))
+                {
+                    var registry = GameContent.WeaponAttachmentRegistry;
+                    if (registry != null && registry.TryGetById(id, out var lookedUp) &&
+                        string.Equals(lookedUp.Id, id, StringComparison.OrdinalIgnoreCase) &&
+                        weapon.IsAttachmentCompatible(lookedUp))
+                    {
+                        attachment = lookedUp;
+                        compatible[id] = attachment;
+                    }
+                }
+
+                if (!attachment)
+                {
+                    if (strictValidation)
+                        throw new ArgumentException($"Attachment '{id}' is not compatible with weapon '{weapon.Id}'.");
+                    AppLog.LogWarning(LogChannel.Combat, $"Attachment '{id}' is not compatible with weapon '{weapon.Id}'. Ignoring.", weapon);
+                    continue;
+                }
+
+                resolvedAttachments.Add(attachment);
+            }
+        }
+
+        return ResolveFromDefinitions(weapon, resolvedAttachments, out canonicalIds, strictValidation, enforceCompatibility: false);
+    }
+
+    public static WeaponResolvedStats Resolve(
+        WeaponDefinition weapon,
+        IReadOnlyList<WeaponAttachmentDefinition> attachments,
+        out string[] canonicalIds,
+        bool strictValidation = false,
+        bool enforceCompatibility = true)
+    {
+        ValidateBaseStats(weapon);
+        return ResolveFromDefinitions(weapon, attachments, out canonicalIds, strictValidation, enforceCompatibility);
+    }
+
+    private static WeaponResolvedStats ResolveFromDefinitions(
+        WeaponDefinition weapon,
+        IReadOnlyList<WeaponAttachmentDefinition> attachments,
+        out string[] canonicalIds,
+        bool strictValidation,
+        bool enforceCompatibility)
+    {
+        var selected = new List<WeaponAttachmentDefinition>();
+        var slots = new HashSet<WeaponAttachmentSlot>();
+
+        if (attachments != null)
+        {
+            for (int i = 0; i < attachments.Count; i++)
+            {
+                var attachment = attachments[i];
+                if (!attachment)
+                {
+                    if (strictValidation) throw new ArgumentException("Attachment entry cannot be null.");
+                    continue;
+                }
+
+                if (enforceCompatibility && !weapon.IsAttachmentCompatible(attachment))
+                {
+                    if (strictValidation)
+                        throw new ArgumentException($"Attachment '{attachment.Id}' is not compatible with weapon '{weapon.Id}'.");
+                    AppLog.LogWarning(LogChannel.Combat, $"Attachment '{attachment.Id}' is not compatible with weapon '{weapon.Id}'. Ignoring.", weapon);
+                    continue;
+                }
+
+                if (!Enum.IsDefined(typeof(WeaponAttachmentSlot), attachment.Slot))
+                {
+                    if (strictValidation)
+                        throw new ArgumentException($"Attachment '{attachment.Id}' has an invalid slot.");
+                    AppLog.LogWarning(LogChannel.Combat, $"Attachment '{attachment.Id}' has an invalid slot. Ignoring.", weapon);
+                    continue;
+                }
+
+                if (!slots.Add(attachment.Slot))
+                {
+                    if (strictValidation)
+                        throw new ArgumentException($"Only one attachment may occupy slot '{attachment.Slot}'.");
+                    AppLog.LogWarning(LogChannel.Combat, $"Duplicate attachment for slot '{attachment.Slot}' on weapon '{weapon.Id}'. Ignoring.", weapon);
+                    continue;
+                }
+
+                selected.Add(attachment);
+            }
+        }
+
+        selected.Sort((a, b) => a.Slot.CompareTo(b.Slot));
+        canonicalIds = new string[selected.Count];
+        for (int i = 0; i < selected.Count; i++)
+            canonicalIds[i] = selected[i].Id;
+
+        float spreadMultiplier = 1f;
+        float recoilMultiplier = 1f;
+        float adsSpeedMultiplier = 1f;
+        float noiseRadiusMultiplier = 1f;
+        bool isSuppressed = false;
+        bool suppressMuzzleFlash = false;
+        AudioClip overrideFireAudio = null;
+
+        for (int i = 0; i < selected.Count; i++)
+        {
+            var mod = selected[i];
+            spreadMultiplier *= mod.SpreadMultiplier;
+            recoilMultiplier *= mod.RecoilMultiplier;
+            adsSpeedMultiplier *= mod.AdsSpeedMultiplier;
+            noiseRadiusMultiplier *= mod.NoiseRadiusMultiplier;
+            isSuppressed |= mod.IsSuppressed;
+            suppressMuzzleFlash |= mod.SuppressMuzzleFlash;
+            if (!overrideFireAudio && mod.OverrideFireAudio)
+                overrideFireAudio = mod.OverrideFireAudio;
+        }
+
+        spreadMultiplier = Mathf.Clamp(spreadMultiplier, 0.1f, 5f);
+        recoilMultiplier = Mathf.Clamp(recoilMultiplier, 0.1f, 5f);
+        adsSpeedMultiplier = Mathf.Clamp(adsSpeedMultiplier, 0.2f, 5f);
+        noiseRadiusMultiplier = Mathf.Clamp(noiseRadiusMultiplier, 0.05f, 5f);
+
+        float resolvedNoiseRadius = Mathf.Max(1f, weapon.BaseNoiseRadius * noiseRadiusMultiplier);
+        var resolvedSpread = weapon.SpreadProfile.ScaleByMultiplier(spreadMultiplier);
+        var resolvedRecoil = weapon.RecoilProfile.ScaleByMultiplier(recoilMultiplier);
+
+        return new WeaponResolvedStats(
+            damage: Round(ResolveValue(weapon.BaseDamage, selected, a => a.Damage, 0, int.MaxValue)),
+            magazineSize: Round(ResolveValue(weapon.BaseMagazineSize, selected, a => a.MagazineSize, 1, int.MaxValue)),
+            reloadDuration: (float)ResolveValue(weapon.BaseReloadDuration, selected, a => a.ReloadDuration, 0.01, float.MaxValue),
+            reloadDurationEmpty: (float)ResolveValue(weapon.BaseReloadEmptyDuration, selected, a => a.ReloadDuration, 0.01, float.MaxValue),
+            fireRate: Round(ResolveValue(weapon.BaseFireRate, selected, a => a.FireRate, 1, int.MaxValue)),
+            range: (float)ResolveValue(weapon.BaseRange, selected, a => a.Range, 0.01, float.MaxValue),
+            spread: resolvedSpread,
+            recoil: resolvedRecoil,
+            spreadMultiplier: spreadMultiplier,
+            recoilMultiplier: recoilMultiplier,
+            adsSpeedMultiplier: adsSpeedMultiplier,
+            noiseRadius: resolvedNoiseRadius,
+            isSuppressed: isSuppressed,
+            suppressMuzzleFlash: suppressMuzzleFlash,
+            overrideFireAudio: overrideFireAudio);
+    }
+
+    private static Dictionary<string, WeaponAttachmentDefinition> BuildCompatibleLookup(WeaponDefinition weapon, bool strictValidation)
+    {
         var compatible = new Dictionary<string, WeaponAttachmentDefinition>(StringComparer.OrdinalIgnoreCase);
         foreach (var attachment in weapon.CompatibleAttachments)
         {
@@ -38,71 +196,7 @@ public static class WeaponStatResolver
             }
         }
 
-        var selected = new List<WeaponAttachmentDefinition>();
-        var slots = new HashSet<WeaponAttachmentSlot>();
-        if (attachmentIds != null)
-        {
-            foreach (var id in attachmentIds)
-            {
-                if (string.IsNullOrWhiteSpace(id))
-                {
-                    if (strictValidation) throw new ArgumentException("Attachment IDs cannot be empty.");
-                    continue;
-                }
-
-                if (!compatible.TryGetValue(id, out var attachment))
-                {
-                    if (WeaponDefinition.AttachmentLookup != null)
-                    {
-                        var lookedUp = WeaponDefinition.AttachmentLookup(id);
-                        if (lookedUp && string.Equals(lookedUp.Id, id, StringComparison.OrdinalIgnoreCase) &&
-                            weapon.IsAttachmentCompatible(lookedUp))
-                        {
-                            attachment = lookedUp;
-                            compatible[id] = attachment;
-                        }
-                    }
-                }
-
-                if (!attachment)
-                {
-                    if (strictValidation)
-                        throw new ArgumentException($"Attachment '{id}' is not compatible with weapon '{weapon.Id}'.");
-                    AppLog.LogWarning(LogChannel.Combat, $"Attachment '{id}' is not compatible with weapon '{weapon.Id}'. Ignoring.", weapon);
-                    continue;
-                }
-
-                if (!Enum.IsDefined(typeof(WeaponAttachmentSlot), attachment.Slot))
-                {
-                    if (strictValidation)
-                        throw new ArgumentException($"Attachment '{id}' has an invalid slot.");
-                    AppLog.LogWarning(LogChannel.Combat, $"Attachment '{id}' has an invalid slot. Ignoring.", weapon);
-                    continue;
-                }
-
-                if (!slots.Add(attachment.Slot))
-                {
-                    if (strictValidation)
-                        throw new ArgumentException($"Only one attachment may occupy slot '{attachment.Slot}'.");
-                    AppLog.LogWarning(LogChannel.Combat, $"Duplicate attachment for slot '{attachment.Slot}' on weapon '{weapon.Id}'. Ignoring.", weapon);
-                    continue;
-                }
-
-                selected.Add(attachment);
-            }
-        }
-
-        selected.Sort((a, b) => a.Slot.CompareTo(b.Slot));
-        canonicalIds = new string[selected.Count];
-        for (var i = 0; i < selected.Count; i++) canonicalIds[i] = selected[i].Id;
-
-        return new WeaponResolvedStats(
-            Round(ResolveValue(weapon.BaseDamage, selected, a => a.Damage, 0, int.MaxValue)),
-            Round(ResolveValue(weapon.BaseMagazineSize, selected, a => a.MagazineSize, 1, int.MaxValue)),
-            (float)ResolveValue(weapon.BaseReloadDuration, selected, a => a.ReloadDuration, 0.01, float.MaxValue),
-            (float)ResolveValue(weapon.BaseReloadEmptyDuration, selected, a => a.ReloadDuration, 0.01, float.MaxValue),
-            Round(ResolveValue(weapon.BaseFireRate, selected, a => a.FireRate, 1, int.MaxValue)),
-            (float)ResolveValue(weapon.BaseRange, selected, a => a.Range, 0.01, float.MaxValue));
+        return compatible;
     }
 
     private static double ResolveValue(double baseValue, List<WeaponAttachmentDefinition> attachments,

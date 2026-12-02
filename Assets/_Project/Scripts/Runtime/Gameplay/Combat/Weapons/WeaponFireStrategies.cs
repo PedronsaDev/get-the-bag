@@ -7,9 +7,6 @@ public static class WeaponFireStrategies
 {
     public static IWeaponFireStrategy Create(WeaponDefinition weapon, WeaponResolvedStats stats)
     {
-        if (weapon.CustomFireMode)
-            return weapon.CustomFireMode.CreateStrategy(weapon, stats) ??
-                   throw new InvalidOperationException("Custom fire mode returned no strategy.");
         return weapon.FireMode switch
         {
             WeaponFireMode.SemiAutomatic => new SemiAutomaticFireStrategy(),

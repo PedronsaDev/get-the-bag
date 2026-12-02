@@ -15,7 +15,7 @@ MonoBehaviour:
   _id: mod_magazine_extended
   _displayName: Extended Magazine
   _slot: 0
-  _compatibleCategories: 1
+  _compatibleCategories: 3
   _damage:
     _add: 0
     _percent: 0
@@ -24,10 +24,19 @@ MonoBehaviour:
     _percent: 0
   _reloadDuration:
     _add: 0
-    _percent: 0
+    _percent: 0.1
   _fireRate:
     _add: 0
     _percent: 0
   _range:
     _add: 0
     _percent: 0
+  _spreadMultiplier: 1
+  _recoilMultiplier: 1
+  _adsSpeedMultiplier: 1
+  _noiseRadiusMultiplier: 1
+  _isSuppressed: 0
+  _attachmentPrefab: {fileID: 0}
+  _socketName: 
+  _overrideFireAudio: {fileID: 0}
+  _suppressMuzzleFlash: 0

@@ -15,36 +15,51 @@ MonoBehaviour:
   _id: weap_pistol_a
   _name: Pistol A
   _category: 0
-  _baseMagazineSize: 999
-  _startingReserveAmmo: 999999
+  _baseMagazineSize: 30
+  _startingReserveAmmo: 120
   _baseReloadDuration: 1.6
   _baseReloadEmptyDuration: 0
-  _baseDamage: 10
+  _holsterDuration: 0.25
+  _equipDuration: 0.35
+  _baseDamage: 28
   _fireMode: 0
   _baseFireRate: 600
   _baseRange: 100
   _burstSize: 3
   _burstCooldown: 0.25
-  _customFireMode: {fileID: 0}
   _hitMask:
     serializedVersion: 2
-    m_Bits: 849
+    m_Bits: 833
+  _baseNoiseRadius: 35
+  _spread:
+    HipBaseSpread: 0.24
+    AdsBaseSpread: 0.1
+    MaxSpread: 2.5
+    SpreadPerShot: 0.2
+    SpreadRecoveryDelay: 0.35
+    SpreadRecoveryRate: 18
+    MoveSpreadPenalty: 0.6
+    SprintSpreadPenalty: 1.5
+    AirborneSpreadPenalty: 2.5
+    CrouchSpreadMultiplier: 0.75
+    HandBagSpreadPenalty: 1.5
+  _recoil:
+    VerticalKick: 1
+    HorizontalKickMin: -0.22
+    HorizontalKickMax: 0.22
+    MaxVerticalClimb: 3.8
+    AdsRecoilMultiplier: 0.55
+    RecoveryDelay: 0.04
+    RecoverySpeed: 6.5
+    KickSnappiness: 26
   _autoMatchByCategory: 1
   _additionalAttachments: []
   _excludedAttachments: []
   _compatibleAttachments:
   - {fileID: 11400000, guid: 9253f50e12cb103449ea94c6c9ad9010, type: 2}
   - {fileID: 11400000, guid: 12940e83e87a3274ba994efb65b9b84a, type: 2}
+  - {fileID: 11400000, guid: b6b88c5347a13cd4aaf315131df86114, type: 2}
   _presentationDefinition: {fileID: 11400000, guid: a71aeffd0db6dde448d2df0962e7e4d4, type: 2}
-  _worldPrefabReference:
-    m_AssetGUID: 1f8c6a03b8aa654479fba5757f0dacd9
-    m_SubObjectName: 
-    m_SubObjectType: 
-    m_SubObjectGUID: 
-    m_EditorAssetChanged: 1
-  _firstPersonPrefabReference:
-    m_AssetGUID: e77b0608ae43a23408d013ec5443596b
-    m_SubObjectName: 
-    m_SubObjectType: 
-    m_SubObjectGUID: 
-    m_EditorAssetChanged: 0
+  _worldPrefab: {fileID: 869661125785270468, guid: 1f8c6a03b8aa654479fba5757f0dacd9, type: 3}
+  _firstPersonPrefab: {fileID: 869661125785270468, guid: e77b0608ae43a23408d013ec5443596b, type: 3}
+  _firstPersonAnimation: {fileID: 11400000, guid: 0dc808633e06a4e4182f2a1d60439d34, type: 2}

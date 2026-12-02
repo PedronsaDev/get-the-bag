@@ -9,10 +9,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3837534342363422630}
-  - component: {fileID: 4121791598816697698}
   - component: {fileID: 5591239176542172754}
   m_Layer: 10
-  m_Name: Projectile_Instance
+  m_Name: COMBAT_PF_Projectile
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -33,20 +32,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &4121791598816697698
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7252069813255124492}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c44697cc96cd56646b8fe91f70b23122, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.Combat::Project.Combat.ProjectileInstance
-  _collisionRadius: 0.08
-  _trailRenderer: {fileID: 5591239176542172754}
 --- !u!96 &5591239176542172754
 TrailRenderer:
   serializedVersion: 4

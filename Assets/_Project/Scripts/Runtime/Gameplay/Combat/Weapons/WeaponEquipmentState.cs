@@ -10,10 +10,15 @@ public enum WeaponSlot
     Secondary = 2
 }
 
+// Every timed action blocks firing, reloading and aiming until it ends.
 public enum WeaponActionState
 {
     Idle = 0,
-    Reloading = 2
+    Reloading = 2,
+    // Putting the active weapon away before a swap; the active slot changes when it ends.
+    Holstering = 3,
+    // Bringing the newly active weapon up after a swap.
+    Equipping = 4
 }
 
 public enum ReloadVariant
@@ -27,6 +32,17 @@ public struct WeaponItemState : IPackedAuto
 {
     public string WeaponId;
     public string[] AttachmentIds;
+    public int MagazineAmmo;
+    public int ReserveAmmo;
+}
+
+/// <summary>
+/// Lightweight active-slot ammo snapshot synced per shot without re-serializing loadout IDs or attachment arrays.
+/// </summary>
+[Serializable]
+public struct WeaponAmmoState : IPackedAuto
+{
+    public WeaponSlot Slot;
     public int MagazineAmmo;
     public int ReserveAmmo;
 }
@@ -53,5 +69,4 @@ public struct WeaponEquipmentState : IPackedAuto
         _ => default
     };
 }
-
 }

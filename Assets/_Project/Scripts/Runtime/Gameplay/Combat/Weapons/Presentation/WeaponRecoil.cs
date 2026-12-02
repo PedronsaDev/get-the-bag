@@ -1,10 +1,11 @@
+using Project.Core.Math;
 using Project.Logging;
 using UnityEngine;
 
 namespace Project.Combat.Weapons
 {
+// Kicked either by its WeaponInstance's shots or, on a shared rig without one, by calling Kick directly.
 [DisallowMultipleComponent]
-[RequireComponent(typeof(WeaponInstance))]
 public sealed class WeaponRecoil : MonoBehaviour
 {
     [Header("References")]
@@ -79,9 +80,12 @@ public sealed class WeaponRecoil : MonoBehaviour
         _hasRestPose = true;
     }
 
-    private void OnFired()
+    private void OnFired() => Kick(1f);
+
+    // strength scales the configured impulses: 1 is one normal shot.
+    public void Kick(float strength)
     {
-        if (!_recoilRoot) return;
+        if (!_recoilRoot || strength <= 0f) return;
 
         float aimWeight = (_aimPose && _aimPose.isActiveAndEnabled)
             ? Mathf.Clamp01(_aimPose.EvaluatedWeight)
@@ -99,8 +103,8 @@ public sealed class WeaponRecoil : MonoBehaviour
             Random.Range(-_rotationImpulseRandomness.z, _rotationImpulseRandomness.z)
         );
 
-        float posWeight = Mathf.Lerp(1f, _aimPositionMultiplier, aimWeight);
-        float rotWeight = Mathf.Lerp(1f, _aimRotationMultiplier, aimWeight);
+        float posWeight = Mathf.Lerp(1f, _aimPositionMultiplier, aimWeight) * strength;
+        float rotWeight = Mathf.Lerp(1f, _aimRotationMultiplier, aimWeight) * strength;
 
         _positionVelocity = ClampAxes(_positionVelocity + (posImpulse * posWeight), _maxPositionVelocity);
         _rotationVelocity = ClampAxes(_rotationVelocity + (rotImpulse * rotWeight), _maxRotationVelocity);
@@ -113,10 +117,10 @@ public sealed class WeaponRecoil : MonoBehaviour
 
         float recovery = reloading ? Mathf.Max(1f, _reloadRecoveryMultiplier) : 1f;
 
-        WeaponSpring.Step(ref _position, ref _positionVelocity, Vector3.zero,
+        DampedSpring.Step(ref _position, ref _positionVelocity, Vector3.zero,
             _positionFrequency * recovery, _positionDampingRatio, deltaTime);
 
-        WeaponSpring.Step(ref _rotation, ref _rotationVelocity, Vector3.zero,
+        DampedSpring.Step(ref _rotation, ref _rotationVelocity, Vector3.zero,
             _rotationFrequency * recovery, _rotationDampingRatio, deltaTime);
 
         LimitTravel(ref _position, ref _positionVelocity, _maxPosition);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Project.Logging;
 using UnityEngine;
 
 namespace Project.Combat.Presentation
@@ -56,7 +57,7 @@ public sealed class BulletTracers : MonoBehaviour
     {
         _material = Resources.Load<Material>(MATERIAL_PATH);
         if (!_material)
-            Debug.LogWarning($"BulletTracers: missing material at Resources/{MATERIAL_PATH}; tracers will not show.");
+            AppLog.LogWarning(LogChannel.Combat, $"BulletTracers: missing material at Resources/{MATERIAL_PATH}; tracers will not show.", this);
 
         for (int i = 0; i < POOL_SIZE; i++)
             _free.Push(CreateTracer());

@@ -10,10 +10,9 @@ GameObject:
   m_Component:
   - component: {fileID: 8721357722703035819}
   - component: {fileID: 2914843850233996856}
-  - component: {fileID: 8519207808570149524}
   - component: {fileID: 5301227141100101331}
   m_Layer: 0
-  m_Name: Impact_Effect_Instance
+  m_Name: COMBAT_PF_ImpactEffect
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -2277,22 +2276,6 @@ ParticleSystem:
         m_PostInfinity: 2
         m_RotationOrder: 4
     vectorLabel1_3: W
---- !u!114 &8519207808570149524
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2959903756292713021}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 5ed1774a69563c94f8000b22760c6554, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.Combat::Project.Combat.ImpactEffectInstance
-  _particleSystem: {fileID: 0}
-  _audioSource: {fileID: 0}
-  _impactClips: []
-  _lifetime: 0.8
 --- !u!199 &5301227141100101331
 ParticleSystemRenderer:
   serializedVersion: 7

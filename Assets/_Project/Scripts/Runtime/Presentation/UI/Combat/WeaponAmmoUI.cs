@@ -29,7 +29,7 @@ public class WeaponAmmoUI : MonoBehaviour
     {
         Unsubscribe();
         _weapon = null;
-        Render(default);
+        Render(default, default);
     }
 
     private void OnEnable() => Subscribe();
@@ -37,34 +37,55 @@ public class WeaponAmmoUI : MonoBehaviour
     private void OnDisable()
     {
         Unsubscribe();
-        Render(default);
+        Render(default, default);
     }
 
     private void Subscribe()
     {
         if (_weapon && !_subscribed)
         {
-            _weapon.OnEquipmentChanged += Render;
+            _weapon.OnEquipmentChanged += HandleEquipmentChanged;
+            _weapon.OnAmmoChanged += HandleAmmoChanged;
             _subscribed = true;
         }
-        Render(_weapon ? _weapon.ConfirmedState : default);
+        RenderCurrent();
     }
 
     private void Unsubscribe()
     {
         if (_subscribed && !ReferenceEquals(_weapon, null))
-            _weapon.OnEquipmentChanged -= Render;
+        {
+            _weapon.OnEquipmentChanged -= HandleEquipmentChanged;
+            _weapon.OnAmmoChanged -= HandleAmmoChanged;
+        }
         _subscribed = false;
     }
 
-    private void Render(WeaponEquipmentState state)
+    private void HandleEquipmentChanged(WeaponEquipmentState state) =>
+        Render(state, _weapon ? _weapon.ActiveAmmo : default);
+
+    private void HandleAmmoChanged(WeaponAmmoState ammo) =>
+        Render(_weapon ? _weapon.ConfirmedState : default, ammo);
+
+    private void RenderCurrent() =>
+        Render(_weapon ? _weapon.ConfirmedState : default, _weapon ? _weapon.ActiveAmmo : default);
+
+    private void Render(WeaponEquipmentState state, WeaponAmmoState ammo)
     {
         var weapon = state.ActiveWeapon;
         bool equipped = !string.IsNullOrEmpty(weapon.WeaponId);
         if (_ammoText)
         {
-            if (equipped) _ammoText.SetText("{0} / {1}", (float)weapon.MagazineAmmo, (float)weapon.ReserveAmmo);
-            else _ammoText.text = string.Empty;
+            if (equipped)
+            {
+                int mag = ammo.Slot == state.ActiveSlot ? ammo.MagazineAmmo : weapon.MagazineAmmo;
+                int reserve = ammo.Slot == state.ActiveSlot ? ammo.ReserveAmmo : weapon.ReserveAmmo;
+                _ammoText.SetText("{0} / {1}", (float)mag, (float)reserve);
+            }
+            else
+            {
+                _ammoText.text = string.Empty;
+            }
         }
         if (_reloadText)
             _reloadText.text = equipped && state.Action == WeaponActionState.Reloading ? "Reloading…" : string.Empty;

@@ -92,9 +92,9 @@ public static class WeaponAuthoringShortcuts
                 issueCount++;
             }
 
-            if (!w.WorldPrefabReference.RuntimeKeyIsValid())
+            if (!w.WorldPrefab)
             {
-                AppLog.LogWarning(LogChannel.Combat, $"Weapon '{w.name}' has an unassigned or invalid Addressables PrefabReference.", w);
+                AppLog.LogWarning(LogChannel.Combat, $"Weapon '{w.name}' has an unassigned WorldPrefab.", w);
                 issueCount++;
             }
         }
@@ -142,7 +142,17 @@ public static class WeaponAuthoringShortcuts
     [MenuItem("Assets/Create/Weapons/Templates/Muzzle Brake Attachment", priority = 121)]
     public static void CreateMuzzleBrakeTemplate()
     {
-        CreateAttachmentAsset("MOD_Muzzle_Brake_Template", "Muzzle Brake", WeaponAttachmentSlot.Muzzle, WeaponCategoryMask.All, default, default, default, default, new WeaponStatModifier(15f, 0f));
+        CreateAttachmentAsset("MOD_Muzzle_Brake_Template", "Muzzle Brake", WeaponAttachmentSlot.Muzzle, WeaponCategoryMask.All,
+            default, default, default, default, new WeaponStatModifier(15f, 0f), recoilMult: 0.85f, spreadMult: 0.9f);
+    }
+
+    [MenuItem("Assets/Create/Weapons/Templates/Silencer Attachment", priority = 122)]
+    public static void CreateSilencerTemplate()
+    {
+        CreateAttachmentAsset("MOD_Muzzle_Silencer_Template", "Silencer", WeaponAttachmentSlot.Muzzle,
+            WeaponCategoryMask.Pistol | WeaponCategoryMask.Rifle,
+            default, new WeaponStatModifier(0f, -0.10f), default, default, new WeaponStatModifier(0f, -0.10f),
+            spreadMult: 0.9f, recoilMult: 0.85f, adsSpeedMult: 0.95f, noiseMult: 0.23f, suppressed: true, suppressFlash: true);
     }
 
     private static void CreateWeaponAsset(string defaultName, WeaponCategory category, int damage, int magSize, int reserve, int fireRate, float reload, float range, WeaponFireMode fireMode)
@@ -174,7 +184,22 @@ public static class WeaponAuthoringShortcuts
         EditorGUIUtility.PingObject(asset);
     }
 
-    private static void CreateAttachmentAsset(string defaultName, string displayName, WeaponAttachmentSlot slot, WeaponCategoryMask mask, WeaponStatModifier magMod, WeaponStatModifier dmgMod, WeaponStatModifier reloadMod, WeaponStatModifier fireRateMod, WeaponStatModifier rangeMod)
+    private static void CreateAttachmentAsset(
+        string defaultName,
+        string displayName,
+        WeaponAttachmentSlot slot,
+        WeaponCategoryMask mask,
+        WeaponStatModifier magMod,
+        WeaponStatModifier dmgMod,
+        WeaponStatModifier reloadMod,
+        WeaponStatModifier fireRateMod,
+        WeaponStatModifier rangeMod,
+        float spreadMult = 1f,
+        float recoilMult = 1f,
+        float adsSpeedMult = 1f,
+        float noiseMult = 1f,
+        bool suppressed = false,
+        bool suppressFlash = false)
     {
         var path = GetActiveFolderPath();
         var fullPath = AssetDatabase.GenerateUniqueAssetPath(Path.Combine(path, $"{defaultName}.asset"));
@@ -192,6 +217,13 @@ public static class WeaponAuthoringShortcuts
         SetModifierProperty(so.FindProperty("_reloadDuration"), reloadMod);
         SetModifierProperty(so.FindProperty("_fireRate"), fireRateMod);
         SetModifierProperty(so.FindProperty("_range"), rangeMod);
+
+        so.FindProperty("_spreadMultiplier").floatValue = spreadMult;
+        so.FindProperty("_recoilMultiplier").floatValue = recoilMult;
+        so.FindProperty("_adsSpeedMultiplier").floatValue = adsSpeedMult;
+        so.FindProperty("_noiseRadiusMultiplier").floatValue = noiseMult;
+        so.FindProperty("_isSuppressed").boolValue = suppressed;
+        so.FindProperty("_suppressMuzzleFlash").boolValue = suppressFlash;
 
         so.ApplyModifiedPropertiesWithoutUndo();
 

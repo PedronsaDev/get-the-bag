@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7c2e4f9a1b3d4e6f8a0c5d7e9f1a3b52, type: 3}
+  m_Name: CROSS_Dot
+  m_EditorClassIdentifier: Project.UI::Project.UI.Combat.CrosshairStyle
+  _parts:
+  - _type: 1
+    _count: 4
+    _startAngle: 0
+    _angleStep: 90
+    _gap: 5
+    _length: 10
+    _thickness: 3
+    _dotShape: 0
+    _dotSize: 5
+    _spreadScale: 0
+    _useColorOverride: 0
+    _colorOverride: {r: 1, g: 1, b: 1, a: 1}
+  _color: {r: 1, g: 1, b: 1, a: 1}
+  _opacity: 1
+  _scale: 1
+  _outlineThickness: 1
+  _outlineColor: {r: 0, g: 0, b: 0, a: 0.8}
+  _spreadResponse: 0
+  _maxExtraGap: 70
+  _expandSpeed: 30
+  _contractSpeed: 12
+  _shotPulse: 0
+  _pulseRecovery: 18
+  _adsOpacity: 0

@@ -15,7 +15,7 @@ MonoBehaviour:
   _id: mod_muzzle_basic
   _displayName: Basic Flash Hider
   _slot: 1
-  _compatibleCategories: 1
+  _compatibleCategories: -1
   _damage:
     _add: 0
     _percent: 0.08
@@ -31,3 +31,12 @@ MonoBehaviour:
   _range:
     _add: 0
     _percent: 0
+  _spreadMultiplier: 0.9
+  _recoilMultiplier: 0.85
+  _adsSpeedMultiplier: 1
+  _noiseRadiusMultiplier: 1
+  _isSuppressed: 0
+  _attachmentPrefab: {fileID: 0}
+  _socketName: 
+  _overrideFireAudio: {fileID: 0}
+  _suppressMuzzleFlash: 0

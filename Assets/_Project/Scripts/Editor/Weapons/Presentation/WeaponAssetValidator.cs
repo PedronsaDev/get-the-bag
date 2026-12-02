@@ -4,7 +4,6 @@ using Project.Definitions.Weapons;
 using Project.Combat.Weapons;
 using Project.Player.Animation;
 using UnityEditor;
-using UnityEditor.AddressableAssets;
 using UnityEditor.Animations;
 using UnityEngine;
 
@@ -29,7 +28,7 @@ public static class WeaponAssetValidator
         }
 
         var worldPrefab = ResolvePrefab(
-            weaponDefinition.WorldPrefabReference,
+            weaponDefinition.WorldPrefab,
             "world",
             weaponDefinition,
             issues);
@@ -38,72 +37,46 @@ public static class WeaponAssetValidator
             ValidatePrefab(weaponDefinition, worldPrefab, "world", issues);
         }
 
-        var firstPersonReference = weaponDefinition.FirstPersonPrefabReference;
-        if (firstPersonReference == null || string.IsNullOrEmpty(firstPersonReference.AssetGUID))
+        var firstPersonPrefab = weaponDefinition.FirstPersonPrefab;
+        if (!firstPersonPrefab)
         {
             return issues;
         }
 
-        if (weaponDefinition.WorldPrefabReference != null &&
-            string.Equals(firstPersonReference.AssetGUID, weaponDefinition.WorldPrefabReference.AssetGUID,
-                StringComparison.Ordinal))
+        if (weaponDefinition.WorldPrefab && firstPersonPrefab == weaponDefinition.WorldPrefab)
             issues.Add(new ValidationIssue("Dedicated FP and world references use the same prefab. Leave the FP reference empty for an intentional world-only fallback; otherwise supply a weapon-only world asset.", weaponDefinition));
 
-        var firstPersonPrefab = ResolvePrefab(
-            firstPersonReference,
+        var resolvedFirstPerson = ResolvePrefab(
+            firstPersonPrefab,
             "first-person",
             weaponDefinition,
             issues);
-        if (firstPersonPrefab)
+        if (resolvedFirstPerson)
         {
-            ValidatePrefab(weaponDefinition, firstPersonPrefab, "first-person", issues);
+            ValidatePrefab(weaponDefinition, resolvedFirstPerson, "first-person", issues);
         }
 
         return issues;
     }
 
     private static GameObject ResolvePrefab(
-        UnityEngine.AddressableAssets.AssetReferenceT<GameObject> reference,
+        GameObject prefab,
         string role,
         WeaponDefinition weaponDefinition,
         ICollection<ValidationIssue> issues)
     {
-        if (reference == null || !reference.RuntimeKeyIsValid())
+        if (!prefab)
         {
             issues.Add(new ValidationIssue(
-                $"Weapon '{weaponDefinition.name}' requires a valid {role} prefab reference.",
+                $"Weapon '{weaponDefinition.name}' requires an assigned {role} prefab.",
                 weaponDefinition));
             return null;
         }
 
-        var settings = AddressableAssetSettingsDefaultObject.Settings;
-        if (!settings)
+        if (!PrefabUtility.IsPartOfPrefabAsset(prefab))
         {
             issues.Add(new ValidationIssue(
-                $"Weapon '{weaponDefinition.name}' {role} prefab cannot be verified because Addressables settings are missing.",
-                weaponDefinition));
-            return null;
-        }
-
-        var entry = settings.FindAssetEntry(reference.AssetGUID, includeImplicit: true);
-        if (entry == null)
-        {
-            issues.Add(new ValidationIssue(
-                $"Weapon '{weaponDefinition.name}' {role} prefab reference is not available through Addressables.",
-                weaponDefinition));
-            return null;
-        }
-
-        var bundled = entry.parentGroup ? entry.parentGroup.GetSchema<UnityEditor.AddressableAssets.Settings.GroupSchemas.BundledAssetGroupSchema>() : null;
-        if (bundled && (!bundled.IncludeInBuild || !bundled.IncludeGUIDInCatalog))
-            issues.Add(new ValidationIssue($"Weapon '{weaponDefinition.name}' {role} group must include content in builds and GUIDs in its catalog for AssetReference loading.", entry.parentGroup));
-
-        var path = AssetDatabase.GUIDToAssetPath(reference.AssetGUID);
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-        if (!prefab || !PrefabUtility.IsPartOfPrefabAsset(prefab))
-        {
-            issues.Add(new ValidationIssue(
-                $"Weapon '{weaponDefinition.name}' {role} prefab reference does not resolve to a prefab asset.",
+                $"Weapon '{weaponDefinition.name}' {role} reference must point to a prefab asset.",
                 weaponDefinition));
             return null;
         }

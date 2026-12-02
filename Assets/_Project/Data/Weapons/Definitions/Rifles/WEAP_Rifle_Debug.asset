@@ -18,30 +18,45 @@ MonoBehaviour:
   _baseMagazineSize: 30
   _startingReserveAmmo: 90
   _baseReloadDuration: 1.5
-  _baseDamage: 8
+  _baseReloadEmptyDuration: 0
+  _baseDamage: 18
   _fireMode: 1
   _baseFireRate: 600
   _baseRange: 100
   _burstSize: 3
   _burstCooldown: 0.25
-  _customFireMode: {fileID: 0}
   _hitMask:
     serializedVersion: 2
-    m_Bits: 849
+    m_Bits: 833
+  _baseNoiseRadius: 45
+  _spread:
+    HipBaseSpread: 2.2
+    AdsBaseSpread: 0.4
+    MaxSpread: 8.5
+    SpreadPerShot: 1.55
+    SpreadRecoveryDelay: 0.17
+    SpreadRecoveryRate: 16
+    MoveSpreadPenalty: 1.1
+    SprintSpreadPenalty: 1.8
+    AirborneSpreadPenalty: 2.8
+    CrouchSpreadMultiplier: 0.7
+    HandBagSpreadPenalty: 2
+  _recoil:
+    VerticalKick: 0.55
+    HorizontalKickMin: -0.3
+    HorizontalKickMax: 0.3
+    MaxVerticalClimb: 5.5
+    AdsRecoilMultiplier: 0.55
+    RecoveryDelay: 0.07
+    RecoverySpeed: 6
+    KickSnappiness: 24
   _autoMatchByCategory: 1
   _additionalAttachments: []
   _excludedAttachments: []
-  _compatibleAttachments: []
+  _compatibleAttachments:
+  - {fileID: 11400000, guid: 9253f50e12cb103449ea94c6c9ad9010, type: 2}
+  - {fileID: 11400000, guid: 12940e83e87a3274ba994efb65b9b84a, type: 2}
+  - {fileID: 11400000, guid: b6b88c5347a13cd4aaf315131df86114, type: 2}
   _presentationDefinition: {fileID: 11400000, guid: b65297444aa552342ae92ff95c7a4657, type: 2}
-  _worldPrefabReference:
-    m_AssetGUID: e3a7db3a0247b26489d283f3a7d4a933
-    m_SubObjectName:
-    m_SubObjectType:
-    m_SubObjectGUID:
-    m_EditorAssetChanged: 0
-  _firstPersonPrefabReference:
-    m_AssetGUID:
-    m_SubObjectName:
-    m_SubObjectType:
-    m_SubObjectGUID:
-    m_EditorAssetChanged: 0
+  _worldPrefab: {fileID: 902059962544822057, guid: e3a7db3a0247b26489d283f3a7d4a933, type: 3}
+  _firstPersonPrefab: {fileID: 0}

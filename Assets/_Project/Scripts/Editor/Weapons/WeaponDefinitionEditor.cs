@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Project.Definitions.Weapons;
 using UnityEditor;
 using UnityEditor.UIElements;
-using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace Project.Weapons.Editor
@@ -15,29 +14,14 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
     private readonly Dictionary<WeaponAttachmentSlot, WeaponAttachmentDefinition> _selectedSimAttachments = new();
 
     private HelpBox _compatHelpBox;
-    private VisualElement _simTable;
-
-    private Label _damageValueLabel;
-    private Label _damageDeltaLabel;
-    private Label _magValueLabel;
-    private Label _magDeltaLabel;
-    private Label _reloadValueLabel;
-    private Label _reloadDeltaLabel;
-    private Label _fireRateValueLabel;
-    private Label _fireRateDeltaLabel;
-    private Label _dpsValueLabel;
-    private Label _dpsDeltaLabel;
-    private Label _rangeValueLabel;
-    private Label _rangeDeltaLabel;
+    private WeaponStatPreviewTable _statTable;
 
     private void OnEnable()
     {
         _targetWeapon = (WeaponDefinition)target;
         _selectedSimAttachments.Clear();
         foreach (WeaponAttachmentSlot slot in Enum.GetValues(typeof(WeaponAttachmentSlot)))
-        {
             _selectedSimAttachments[slot] = null;
-        }
     }
 
     public override VisualElement CreateInspectorGUI()
@@ -60,7 +44,8 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
                 var field = new PropertyField(prop);
                 field.Bind(serializedObject);
 
-                if (prop.name is "_baseDamage" or "_baseMagazineSize" or "_baseReloadDuration" or "_baseFireRate" or "_baseRange" or "_category")
+                if (prop.name is "_baseDamage" or "_baseMagazineSize" or "_baseReloadDuration" or "_baseFireRate"
+                    or "_baseRange" or "_baseNoiseRadius" or "_spread" or "_recoil" or "_category")
                 {
                     field.RegisterValueChangeCallback(_ =>
                     {
@@ -75,7 +60,7 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
             while (prop.NextVisible(false));
         }
 
-        AddSeparator(root);
+        WeaponEditorUtilities.AddSeparator(root);
 
         var compatFoldout = new Foldout { text = "Attachment Compatibility Management", value = false };
         compatFoldout.style.marginBottom = 6;
@@ -84,14 +69,18 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
         _compatHelpBox.style.marginBottom = 6;
         compatFoldout.Add(_compatHelpBox);
 
-        var syncButton = new Button(OnSyncButtonClicked) { text = "Sync Attachments with Project", tooltip = "Scans all attachments and updates this weapon based on category rules and overrides." };
+        var syncButton = new Button(OnSyncButtonClicked)
+        {
+            text = "Sync Attachments with Project",
+            tooltip = "Scans all attachments and updates this weapon based on category rules and overrides."
+        };
         syncButton.style.height = 24;
         syncButton.style.marginBottom = 6;
         compatFoldout.Add(syncButton);
 
         root.Add(compatFoldout);
 
-        AddSeparator(root);
+        WeaponEditorUtilities.AddSeparator(root);
 
         var simFoldout = new Foldout { text = "Live Stat Simulator (Loadout Preview)", value = true };
         simFoldout.style.marginBottom = 6;
@@ -107,9 +96,8 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
         BuildSlotSelectors(slotSelectorsContainer);
         simBox.Add(slotSelectorsContainer);
 
-        _simTable = new VisualElement();
-        BuildSimulationResultsTable(_simTable);
-        simBox.Add(_simTable);
+        _statTable = new WeaponStatPreviewTable("Resolved");
+        simBox.Add(_statTable.Root);
 
         simFoldout.Add(simBox);
         root.Add(simFoldout);
@@ -127,14 +115,13 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
         var attachmentsBySlot = new Dictionary<WeaponAttachmentSlot, List<WeaponAttachmentDefinition>>();
 
         foreach (WeaponAttachmentSlot slot in Enum.GetValues(typeof(WeaponAttachmentSlot)))
-        {
             attachmentsBySlot[slot] = new List<WeaponAttachmentDefinition>();
-        }
 
         for (var i = 0; i < allAttachments.Count; i++)
         {
             var att = allAttachments[i];
-            if (att) attachmentsBySlot[att.Slot].Add(att);
+            if (att && attachmentsBySlot.TryGetValue(att.Slot, out var list))
+                list.Add(att);
         }
 
         foreach (WeaponAttachmentSlot slot in Enum.GetValues(typeof(WeaponAttachmentSlot)))
@@ -164,145 +151,24 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
         }
     }
 
-    private void BuildSimulationResultsTable(VisualElement table)
-    {
-        table.Clear();
-
-        var headerRow = CreateTableRow("Stat", "Base", "Resolved", "Delta", true);
-        table.Add(headerRow);
-
-        table.Add(CreateStatRow("Damage", out _damageValueLabel, out _damageDeltaLabel));
-        table.Add(CreateStatRow("Magazine Size", out _magValueLabel, out _magDeltaLabel));
-        table.Add(CreateStatRow("Reload Duration", out _reloadValueLabel, out _reloadDeltaLabel));
-        table.Add(CreateStatRow("Fire Rate", out _fireRateValueLabel, out _fireRateDeltaLabel));
-        table.Add(CreateStatRow("Effective DPS", out _dpsValueLabel, out _dpsDeltaLabel));
-        table.Add(CreateStatRow("Effective Range", out _rangeValueLabel, out _rangeDeltaLabel));
-    }
-
-    private VisualElement CreateStatRow(string label, out Label valLabel, out Label deltaLabel)
-    {
-        var row = new VisualElement
-        {
-            style =
-            {
-                flexDirection = FlexDirection.Row,
-                justifyContent = Justify.SpaceBetween,
-                alignItems = Align.Center,
-                paddingTop = 2,
-                paddingBottom = 2
-            }
-        };
-
-        var nameLbl = new Label(label) { style = { width = 110, fontSize = 11 } };
-        valLabel = new Label("--") { style = { width = 120, fontSize = 11 } };
-        deltaLabel = new Label("--") { style = { flexGrow = 1, fontSize = 11, unityTextAlign = TextAnchor.MiddleRight } };
-
-        row.Add(nameLbl);
-        row.Add(valLabel);
-        row.Add(deltaLabel);
-        return row;
-    }
-
-    private VisualElement CreateTableRow(string c1, string c2, string c3, string c4, bool isHeader)
-    {
-        var row = new VisualElement
-        {
-            style =
-            {
-                flexDirection = FlexDirection.Row,
-                justifyContent = Justify.SpaceBetween,
-                alignItems = Align.Center,
-                paddingBottom = 3,
-                marginBottom = 3,
-                borderBottomWidth = 1,
-                borderBottomColor = new Color(0f, 0f, 0f, 0.2f)
-            }
-        };
-
-        var style = isHeader ? FontStyle.Bold : FontStyle.Normal;
-        row.Add(new Label(c1) { style = { width = 110, fontSize = 11, unityFontStyleAndWeight = style } });
-        row.Add(new Label(c3) { style = { width = 120, fontSize = 11, unityFontStyleAndWeight = style } });
-        row.Add(new Label(c4) { style = { flexGrow = 1, fontSize = 11, unityFontStyleAndWeight = style, unityTextAlign = TextAnchor.MiddleRight } });
-        return row;
-    }
-
     private void UpdateSimulationResults()
     {
-        if (!_targetWeapon) return;
+        if (!_targetWeapon || _statTable == null) return;
 
-        var selectedIds = new List<string>();
+        var selected = new List<WeaponAttachmentDefinition>();
         foreach (var kvp in _selectedSimAttachments)
         {
-            if (kvp.Value && !string.IsNullOrEmpty(kvp.Value.Id))
-            {
-                selectedIds.Add(kvp.Value.Id);
-            }
+            if (kvp.Value) selected.Add(kvp.Value);
         }
 
-        WeaponResolvedStats resolved;
         try
         {
-            resolved = WeaponStatResolver.Resolve(_targetWeapon, selectedIds, out _, false);
+            var resolved = WeaponStatResolver.Resolve(_targetWeapon, selected, out _, strictValidation: false, enforceCompatibility: true);
+            _statTable.Update(_targetWeapon, in resolved);
         }
         catch (Exception ex)
         {
-            if (_damageValueLabel != null) _damageValueLabel.text = $"Err: {ex.Message}";
-            return;
-        }
-
-        FormatDelta(_damageValueLabel, _damageDeltaLabel, _targetWeapon.BaseDamage, resolved.Damage, false, "");
-
-        FormatDelta(_magValueLabel, _magDeltaLabel, _targetWeapon.BaseMagazineSize, resolved.MagazineSize, false, " rds");
-
-        // Reload Duration (lower is better!)
-        FormatDeltaFloat(_reloadValueLabel, _reloadDeltaLabel, _targetWeapon.BaseReloadDuration, resolved.ReloadDuration, true, "s");
-
-        FormatDelta(_fireRateValueLabel, _fireRateDeltaLabel, _targetWeapon.BaseFireRate, resolved.FireRate, false, " RPM");
-
-        var baseDps = _targetWeapon.BaseDamage * (_targetWeapon.BaseFireRate / 60f);
-        var resolvedDps = resolved.Damage * (resolved.FireRate / 60f);
-        FormatDeltaFloat(_dpsValueLabel, _dpsDeltaLabel, baseDps, resolvedDps, false, "");
-
-        FormatDeltaFloat(_rangeValueLabel, _rangeDeltaLabel, _targetWeapon.BaseRange, resolved.Range, false, "m");
-    }
-
-    private void FormatDelta(Label valueLabel, Label deltaLabel, int baseVal, int resolvedVal, bool lowerIsBetter, string suffix)
-    {
-        if (valueLabel == null || deltaLabel == null) return;
-        valueLabel.text = $"{baseVal} -> {resolvedVal}{suffix}";
-        var diff = resolvedVal - baseVal;
-        if (diff == 0)
-        {
-            deltaLabel.text = "-";
-            deltaLabel.style.color = new Color(0.5f, 0.5f, 0.5f);
-        }
-        else
-        {
-            var isGood = lowerIsBetter ? diff < 0 : diff > 0;
-            var sign = diff > 0 ? "+" : "";
-            var pct = baseVal != 0 ? (float)diff / baseVal * 100f : 0f;
-            deltaLabel.text = $"{sign}{diff} ({sign}{pct:F0}%)";
-            deltaLabel.style.color = isGood ? new Color(0.35f, 0.75f, 0.35f) : new Color(0.85f, 0.4f, 0.4f);
-        }
-    }
-
-    private void FormatDeltaFloat(Label valueLabel, Label deltaLabel, float baseVal, float resolvedVal, bool lowerIsBetter, string suffix)
-    {
-        if (valueLabel == null || deltaLabel == null) return;
-        valueLabel.text = $"{baseVal:F2}{suffix} -> {resolvedVal:F2}{suffix}";
-        var diff = resolvedVal - baseVal;
-        if (Mathf.Abs(diff) < 0.001f)
-        {
-            deltaLabel.text = "-";
-            deltaLabel.style.color = new Color(0.5f, 0.5f, 0.5f);
-        }
-        else
-        {
-            var isGood = lowerIsBetter ? diff < 0 : diff > 0;
-            var sign = diff > 0 ? "+" : "";
-            var pct = baseVal != 0 ? diff / baseVal * 100f : 0f;
-            deltaLabel.text = $"{sign}{diff:F2} ({sign}{pct:F0}%)";
-            deltaLabel.style.color = isGood ? new Color(0.35f, 0.75f, 0.35f) : new Color(0.85f, 0.4f, 0.4f);
+            _statTable.SetError(ex.Message);
         }
     }
 
@@ -319,21 +185,6 @@ public class WeaponDefinitionEditor : UnityEditor.Editor
         _targetWeapon.SyncCompatibleAttachments(all);
         RefreshCompatibilitySummary();
         UpdateSimulationResults();
-    }
-
-    private void AddSeparator(VisualElement root)
-    {
-        var sep = new VisualElement
-        {
-            style =
-            {
-                height = 1,
-                backgroundColor = new Color(0f, 0f, 0f, 0.15f),
-                marginTop = 8,
-                marginBottom = 8
-            }
-        };
-        root.Add(sep);
     }
 }
 }

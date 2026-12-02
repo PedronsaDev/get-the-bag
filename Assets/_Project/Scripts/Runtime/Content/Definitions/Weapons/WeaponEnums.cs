@@ -1,6 +1,5 @@
 namespace Project.Definitions.Weapons
 {
-
 public enum WeaponCategory
 {
     Pistol,
@@ -20,6 +19,20 @@ public enum WeaponCategoryMask
     Sniper = 1 << 3,
     Melee = 1 << 4,
     All = ~0
+}
+
+public enum WeaponFireMode
+{
+    SemiAutomatic,
+    FullAutomatic,
+    Burst
+}
+
+public interface IWeaponFireStrategy
+{
+    void SetTrigger(bool held);
+    bool TryScheduleShot(double now);
+    void Reset(bool requireRelease);
 }
 
 public static class WeaponCategoryExtensions

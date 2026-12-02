@@ -18,6 +18,7 @@ public sealed class RuntimeWeapon
     public IWeaponFireStrategy FireStrategy { get; }
     public WeaponDefinition Definition => _definition;
     public WeaponResolvedStats ResolvedStats => _resolvedStats;
+    public IReadOnlyList<string> AttachmentIds => _attachmentIds;
 
     public int CurrentAmmo => _currentAmmo;
     public int CurrentMagazineSize => _resolvedStats.MagazineSize;
@@ -51,12 +52,22 @@ public sealed class RuntimeWeapon
         return true;
     }
 
+    public WeaponAmmoState CaptureAmmoState(WeaponSlot slot)
+    {
+        return new WeaponAmmoState
+        {
+            Slot = slot,
+            MagazineAmmo = _currentAmmo,
+            ReserveAmmo = _reserveAmmo
+        };
+    }
+
     public WeaponItemState CaptureState()
     {
         return new WeaponItemState
         {
             WeaponId = _definition.Id,
-            AttachmentIds = (string[])_attachmentIds.Clone(),
+            AttachmentIds = _attachmentIds,
             MagazineAmmo = _currentAmmo,
             ReserveAmmo = _reserveAmmo
         };
