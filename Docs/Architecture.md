@@ -1,134 +1,72 @@
-# Get the Bag: code guide
+# Get The Bag — Architecture Guide
 
-Start here when joining the project. Custom source is in `Assets/_Project/Scripts`.
-Folders describe responsibility; `.asmdef` files enforce which modules can use each other.
-Every namespace starts with its assembly's root namespace (`Project.Match`, `Project.Definitions.Weapons`).
-Naming, prefixes and folder rules for scripts and assets are in [Conventions.md](Conventions.md).
+Start here when joining the project. Custom source lives under `Assets/_Project/Scripts`, separated by assembly definitions (`.asmdef`) that enforce dependency direction.
 
-For networking decisions, consult [the PurrNet knowledge base](PurrNet.md) and verify the installed
-version before adding transport code. Prefer PurrNet's existing components and modules.
+## Living Documentation Index
 
-## Where things belong
+| Document | Covers |
+| :--- | :--- |
+| [Architecture.md](Architecture.md) | Assembly map, startup/scene flow, module ownership, persistence, URP outline & animation handoff |
+| [Conventions.md](Conventions.md) | Naming, asset prefixes, `AppLog`, UI Toolkit, Unity 6 APIs, coding rules |
+| [PurrNet.md](PurrNet.md) | PurrNet 1.24.1 authority matrix, SyncVars/RPCs, scene sync, static resets |
+| [Gameplay-Loops.md](Gameplay-Loops.md) | Intro → Hideout → Heist → Extraction, movement/slide/vault, bag loop, health/armor/downs, gunplay & weapon mods |
+| [AI-System.md](AI-System.md) | Collapsed threat/wave director, lean AI prefabs, combat/cover, silencer stealth, escaping civilians |
+| [HUD-Contracts.md](HUD-Contracts.md) | Live read-only gameplay seams and binding examples for the HUD |
 
-| Folder under Scripts | Owns | Start reading here |
-| --- | --- | --- |
-| Runtime/Application | Startup order and shutting down the session | Bootstrap/GameBootstrap, Lifecycle/GameLifetime |
-| Runtime/Content | Shared definitions, registries and loaded content | Loading/GameContent, Definitions/Weapons/WeaponDefinition |
-| Runtime/Foundation/Core | Small shared contracts, input data, player identity, UI blocking and physics utilities | Input/PlayerInputData, Interaction/IInteractable, Player/PlayerIdentifier |
-| Runtime/Gameplay/Player | Player input, movement, interactions, equipment and character presentation | Context/PlayerFacade, Locomotion/LocomotionController |
-| Runtime/Gameplay/Combat | Health, damage, shots, firing strategies and weapon visual effects | Weapons/WeaponFireStrategies, Health/HealthComponent |
-| Runtime/Gameplay/AI | Perception, decisions, movement, cover and AI weapon execution | Blackboard/AIBlackboard, Decision/AIBrain |
-| Runtime/Gameplay/Loot | World loot and bag interactions | LootInteractable, LootSpawnService, World/WorldDuffleBag |
-| Runtime/Gameplay/Match | Raids, hub level launch, spawn points and extraction zones | RaidManager, LevelLaunchController, SpawnPoint |
-| Runtime/Infrastructure | Networking, persistence and logging | Networking/Bootstrapping/ConnectionStarter, Persistence/DataPersistenceManager, Logging/AppLog |
-| Runtime/Presentation/UI | HUDs and menus that display gameplay state | Core/PlayerHUDBinder, Interaction/InteractionPromptUI |
-| Editor | Inspectors, validation, gizmos and authoring tools | Weapons/Presentation/AnimationValidationCommands |
-| Development | Debug helpers and test scene utilities | Harnesses/SceneTestHarness |
+> **Animation Remake Boundary**: The player character / first-person viewmodel 3-animator system is scheduled for a dedicated remake by another agent. Do not expand the legacy 3-animator architecture; see [Animation-Audit-2026-11-21.md](Animation-Audit-2026-11-21.md) and [Animation/README.md](Animation/README.md) for current animation contracts and handoff details.
 
-Application code can coordinate several modules. Gameplay code must not call the application bootstrap.
-`Project.Content` exposes ready-to-use registries to gameplay without creating that reverse dependency.
-Infrastructure holds external operations; UI observes gameplay rather than owning gameplay rules.
-Do not move a working class just to make every folder equally small.
+---
 
-## Follow a player from input to animation
+## Custom Assembly Map (23 Assemblies)
 
-```mermaid
-flowchart TD
-    Input[LocalPlayerInputProvider] --> Facade[PlayerFacade: current input and cached components]
-    Facade --> Movement[LocomotionController: KCC movement]
-    Facade --> Weapons[PlayerWeaponController: requests and authority]
-    Weapons --> Core[RuntimeWeapon: weapon rules]
-    Weapons --> Presenter[PlayerWeaponPresenter: visual state]
-    Presenter --> Binding[WeaponVisualBinding: load and release one visual]
-    Presenter --> Animator[WeaponAnimator: authored actions]
-    Presenter --> Motion[FirstPersonWeaponMotion: procedural offsets]
-```
+Validate after any `.asmdef` change with `powershell -File Tools/Validate-Assemblies.ps1`.
 
-`LocalPlayerContext` identifies the local player for HUD/input consumers. `PlayerIdentifier`
-tracks network identity. `PlayerFacade` caches components; it is not the owner of every player feature.
-Console commands use `PlayerFacade.Find` and then its cached components instead of repeating scene searches.
+### Runtime (12)
 
-`LocomotionController` remains the movement authority and KCC callback entry point. Read its
-configuration and main methods first; its grounded, airborne, vaulting and noclip handlers are at the end.
-`LocomotionData` contains the existing input/state structs. `VaultDetector` performs the vault physics queries;
-the controller still decides when to vault. Editor-only drawings live in `Editor/Core/LocomotionGizmos`.
-Movement owns the actor root. Animation must not independently move that root.
+| Assembly | Root Namespace | Folder (`Assets/_Project/Scripts/...`) | Owns |
+| :--- | :--- | :--- | :--- |
+| `Project.Logging` | `Project.Logging` | `Runtime/Infrastructure/Logging` | Channel-filtered `AppLog` |
+| `Project.Core` | `Project.Core` | `Runtime/Foundation/Core` | Shared contracts (`IInteractable`, `IThreatStatus`, `PlayerIdentifier`, `UIBlockerSystem`, `DampedSpring`, `CameraRig`, `RaidLifecycle`, `Input` types) |
+| `Project.Content` | `Project.Content` | `Runtime/Content` | Synchronous `ContentCatalog` / `GameContent`, all `ScriptableObject` definitions (`Weapons`, `Loot`, `Levels`, `AI`) & registries |
+| `Project.Persistence` | `Project.Persistence` | `Runtime/Infrastructure/Persistence` | Atomic single-file `FileDataHandler` + `DataPersistenceManager` (`IDataPersistence`) |
+| `Project.Networking` | `Project.Networking` | `Runtime/Infrastructure/Networking` | `ConnectionStarter`, `SteamSession`, `NetworkSceneCoordinator`, `LevelReadyGate`, `NetworkCommands` |
+| `Project.Combat` | `Project.Combat` | `Runtime/Gameplay/Combat` | `HealthComponent`, `Hitbox`, `HitscanUtility`, `WeaponSpreadSolver`, `CameraRecoilSolver`, `BulletTracers`, weapon presentation |
+| `Project.Loot` | `Project.Loot` | `Runtime/Gameplay/Loot` | `LootInteractable`, `WorldDuffleBag`, `LootSpawnPlanner`, `LootSpawnService`, `DuffleBagItems` |
+| `Project.Player` | `Project.Player` | `Runtime/Gameplay/Player` | `PlayerFacade`, `LocalPlayerContext`, `LocalPlayerInputProvider`, `LocomotionController` + `LocomotionSlideSolver` + `VaultDetector`/`VaultMotion`, `PlayerHealthSystem`, `PlayerWeaponController`, `PlayerDuffleBagController`, `PlayerInteractor`, `PlayerProfileManager` |
+| `Project.Match` | `Project.Match` | `Runtime/Gameplay/Match` | `RaidManager`, `RaidEventChannel`, `MatchRules`, `ExtractionZone`, `AreaPlayerDetector`, `SpawnPoint`, `ValidatedSpawnPointProvider`, `LevelLaunchController`, `LootSpawnDirector` |
+| `Project.AI` | `Project.AI` | `Runtime/Gameplay/AI` | `RaidThreatDirector` + `RaidThreatState`, `AIBrain`, `AIBlackboard`, perception, locomotion, cover, combat/investigate/patrol/flee states, `AIEscapePoint`, `CivilianWatchEvaluator` |
+| `Project.UI` | `Project.UI` | `Runtime/Presentation/UI` | Runtime uGUI/TMP HUD widgets (`PlayerHUDBinder`, `PlayerHealthUI`, `WeaponAmmoUI`, `DuffleBagUI`, `RaidUI`, `SecuredHaulUI`, `ThreatHudUI`, `RaidResultsUI`, `IntroScreenController`) |
+| `Project.Bootstrap` | `Project.Bootstrap` | `Runtime/Application/Bootstrap` | `GameBootstrap`, `GameLifetime`, `SceneBootstrapper` |
 
-## Weapon gameplay and visuals
+### Editor, Development & Tests (11)
 
-`WeaponDefinition` describes gameplay tuning and prefab references. `WeaponPresentationDefinition`
-describes visual compatibility/tuning. `Player/Combat/RuntimeWeapon` handles fire scheduling, ammunition and reload
-rules; `PlayerWeaponController` coordinates player requests and network state. The presenter consumes
-that state and does not decide whether a shot or reload is legal.
+- **Editor (6)**: `Project.Core.Editor`, `Project.Logging.Editor`, `Project.Weapons.Editor`, `Project.Loot.Editor`, `Project.AI.Editor`, `Project.Hub.Editor` — all built with **UI Toolkit**.
+- **Development (1)**: `Project.Development` (`DEV_` helpers, `WorldAnnotation`, `SceneTestHarness`).
+- **Tests (4)**: `Project.AI.Tests.EditMode`, `Project.AI.Tests.PlayMode`, `Project.Match.Tests.EditMode`, `Project.Player.Tests.EditMode`.
 
-The owning player has an FP visual plus a world visual. Other players use the world visual.
-`WeaponVisualBinding` owns the Addressables load/instance/release for one view.
-The presenter's request version and cancellation protect against a slow old equip replacing a newer one.
-Keep those guards when changing loading; they serve real equip/despawn cases.
+### Dependency Rules
+- `Project.Bootstrap` coordinates startup across modules; **gameplay assemblies must never reference `Project.Bootstrap`**.
+- `Project.Content` exposes synchronous registries to gameplay without reverse dependencies.
+- `Project.UI` observes gameplay contracts and never owns gameplay rules.
+- `Project.AI` publishes read-only threat status via `Project.Core.Raid.ThreatStatus.Current` (`IThreatStatus`), avoiding circular dependencies with `Project.Match` and `Project.UI`.
 
-`WeaponAnimator` drives authored idle/fire/reload clips. `FirstPersonWeaponMotion` combines the
-existing aim, sway and recoil calculations, then applies their result to the assigned procedural root.
-`CharacterRigBinding` declares sockets, body Animator and renderer groups.
-`CharacterVisualVisibility` applies owner/observer visibility to those groups.
+---
 
-`BodyAnimationDriver` is currently a frame-to-Animator adapter, with parameter, finite-value and root-motion
-guards. `CharacterPresentationCapture` now feeds local post-motor velocity/grounded frames into it.
-The saved body's owner-authoritative `NetworkAnimator` automatically synchronizes its parameters;
-observer Animators consume that stream. A separate presentation snapshot sender is not required for
-current locomotion. The user reports standing locomotion and replication working; broader stance,
-late-join and latency coverage remain to be verified. See [the PurrNet decision](PurrNet.md).
+## Startup, Scene Order & Content Loading
 
-For animation work, start with [the current workflow](Animation/README.md).
-[Authoring](Animation/AUTHORING.md) describes the art responsibilities and working setup;
-[implementation steps](Animation/IMPLEMENTATION.md) separate the upcoming tooling from
-[what exists today](Animation/CURRENT-STATE.md). Earlier milestone plans are historical reference.
+### Build Scene Order
+1. `Scene_Bootstrap` — initializes `GameBootstrap`, loads `ContentCatalog` synchronously, spawns persistent `[CORE_SERVICES]` and `UIRoot`, loads player profile, then routes to `Scene_Intro`.
+2. `Scene_Intro` — `IntroScreenController` (splash / press-any-key / solo-hideout entry), starts host/Steam session and transitions to `Scene_Hub`.
+3. `Scene_Hub` — solo hideout where Steam friends can join; level selection transitions all connected peers via `NetworkSceneCoordinator`.
+4. `Scene_Bank` — playable heist scene (`LevelReadyGate` → `RaidManager` → `ExtractionZone` → `RaidResultsUI` → `Scene_Hub`).
 
-## AI and match logic
+### Direct Synchronous Content Catalog
+Local gameplay definitions (`WeaponRegistry`, `WeaponAttachmentRegistry`, `LootRegistry`, `LevelRegistry`) load synchronously from `Resources/ContentCatalog` via `GameContent.Initialize()`. Local Addressables overhead was removed for synchronous zero-latency access during gameplay and tests.
 
-An AI sensor feeds target memory. `AIBrain` selects an existing `IAIState`; `AIBlackboard` holds the
-components and runtime facts those states use. Navigation controls movement; the weapon executor controls
-firing. Cover scoring, peek validation and combat-token allocation already have separate owners.
-Add a behavior beside those owners rather than putting perception, navigation and firing into one state.
-`AICombatState` names its return-to-cover and active-peek steps explicitly.
+### Persistence
+`DataPersistenceManager` serializes all `IDataPersistence` participants (including unified `PlayerProfile`: name, scrip, settings) through a single atomic `FileDataHandler`: writes to a temp file, validates JSON, atomically replaces the primary save, and keeps a `.bak` fallback for corruption recovery.
 
-`SpawnPoint` validates one authored location; `ValidatedSpawnPointProvider` selects a location for PurrNet.
-The matching gizmo drawer is editor-only. `AreaPlayerDetector` counts players, tracking multiple colliders
-per player so one collider leaving does not necessarily mean that player left the zone.
-`RaidManager`, transit and zone components consume that occupancy state.
-
-## Startup, networking and saves
-
-`GameBootstrap` installs the content/session startup gate, ensures services and loads content.
-`ConnectionStarter` waits for that gate before connecting. `GameLifetime` coordinates shutdown.
-`GameContent` owns registry handles and releases them when its lifetime ends.
-`NetworkSceneCoordinator` owns synchronized scene changes. Keep server checks, RPC ownership rules and
-sender validation in the module that owns the authoritative action.
-
-`DataPersistenceManager` gathers `IDataPersistence` participants, serializes saves with its semaphore,
-and delegates file operations to `FileDataHandler`. The handler uses native file APIs and maintains the
-existing backup format. Cancellation propagates as cancellation; it must not be treated as corruption.
-Async save failures propagate to the manager, so success is logged only after a successful awaited save.
-Synchronous save behavior and the on-disk format remain as before.
-
-UI blocker policy stays in `UIBlockerSystem`; a window registers its blocking requirements instead of
-individually toggling gameplay action maps. `InteractionPromptUI` formats tap/hold prompts and manages
-its own shake cleanup. Gameplay permission comes from `IInteractable.CanInteract`.
-
-## A predictable workflow for new work
-
-1. Find the feature owner in the table and read its immediate caller and dependency before editing.
-2. Make the smallest change there. Extract a named function when it clarifies a concrete step.
-   Create a separate class when that step has a separate responsibility, not just to shorten the file.
-3. Reuse existing contracts and registries. Introduce an interface only when actual implementations need it.
-4. Keep serialized field names, types and asset GUIDs intact. Reconnect editor references deliberately when
-   changing a prefab contract. Keep runtime helpers outside the saved object graph where possible.
-5. Use contextual `AppLog` diagnostics. Avoid logging or allocating formatted strings every frame.
-6. Compile in Unity. After assembly changes, run `./Tools/Validate-Assemblies.ps1` from the project root.
-   Then exercise the changed behavior in Play Mode; multiplayer changes need a host and a client.
-
-To add a weapon, first create its definition/prefabs and registry entry, bind its sockets and animation
-profile, then run the animation menu validators. See [Animation/WEAPON-LOADING.md](Animation/WEAPON-LOADING.md).
-To add a new reload/inspect variation, change the action's data selection and its visual handling at the
-appropriate roadmap stage; do not add a new all-purpose player manager or duplicate the entire weapon controller.
-
-The cleanup coverage, checks and remaining risks are recorded in [Code-Audit.md](Code-Audit.md).
+### Core Shared Utilities
+- **Analytical Springs (`Project.Core.Math.DampedSpring`)**: frame-rate-independent critically/under/over-damped spring math shared by camera recoil, weapon sway, and bag sway.
+- **UI Input Blocking (`Project.Core.UI.UIBlockerSystem`)**: LIFO stack of `IInputBlocker` / `InputBlockerUI` modals that centrally manage movement/look/action suppression, Escape ordering, and hardware cursor lock.
+- **URP Outlines (`Plugins.Outline.MeshOutline`)**: owns **stencil bit 0**; use `SetHighlighted(bool)` at runtime, disable Batching Static on outlined meshes, and bake readable outline data (`Assets/_Project/Art/Generated/Outlines`) whenever source models change.

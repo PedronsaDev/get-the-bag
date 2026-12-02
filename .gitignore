@@ -136,13 +136,15 @@ InitTestScene*.unity*
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
 
-# Keep legacy/local notes ignored; version the canonical animation workflow.
+# Keep local/temporary notes ignored; version the 6 living docs and animation handoff.
 /Docs/*
-!/Docs/FirstPersonViewmodels.md
 !/Docs/Architecture.md
-!/Docs/Code-Audit.md
-!/Docs/PurrNet.md
 !/Docs/Conventions.md
+!/Docs/PurrNet.md
+!/Docs/Gameplay-Loops.md
+!/Docs/AI-System.md
+!/Docs/HUD-Contracts.md
+!/Docs/Animation-Audit-2026-11-21.md
 !/Docs/Animation/
 /Docs/Animation/*
 !/Docs/Animation/*.md
@@ -151,4 +153,8 @@ InitTestScene*.unity*
 
 /SourceArt/**/Exported/
 
-/Tools/
+/Tools/*
+!/Tools/Validate-Assemblies.ps1
+!/Tools/Blender/
+/Tools/Blender/*
+!/Tools/Blender/*.py
