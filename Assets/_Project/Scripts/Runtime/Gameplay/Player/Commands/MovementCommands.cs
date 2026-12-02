@@ -97,9 +97,9 @@ public static class MovementCommands
         }
 
         sb.AppendLine(
-            $"Stance: Sprint: {state.IsSprinting} | Crouch: {state.IsCrouching} | Slide: {state.IsSliding} | Downed: {loco.IsDowned} | Dragging: {loco.IsDraggingTeammate}");
+            $"Stance: Sprint: {state.IsSprinting} | Crouch: {state.IsCrouching} | Slide: {state.IsSliding} | Downed: {loco.IsDowned}");
         sb.AppendLine(
-            $"Jumping: Status: {state.CurrentJumpStatus} | Buffer: {state.JumpBufferTimer:F2}s | CanWallJump: {state.CanWallJump} | WallJumpNormal: ({state.WallJumpNormal.x:F2}, {state.WallJumpNormal.y:F2}, {state.WallJumpNormal.z:F2})");
+            $"Jumping: Status: {state.CurrentJumpStatus} | Buffer: {state.JumpBufferTimer:F2}s");
 
         var vaultEval = loco.EvaluateVault();
         string vaultText = vaultEval.CanVault
@@ -112,11 +112,17 @@ public static class MovementCommands
         PedronsaDev.Console.Console.Log(sb.ToString());
     }
 
-    [Command("loc_noclip", "Toggles noclip mode. Usage: noclip [0/1] [playerId]")]
+    [Command("loc_noclip", "Toggles noclip mode (Editor, Debug build, or Host only). Usage: loc_noclip [0/1] [playerId]")]
     public static void ToggleNoclip(int mode = -1, int playerId = -1)
     {
         if (!TryResolveTarget(playerId, out var player, out var loco))
             return;
+
+        if (!Application.isEditor && !Debug.isDebugBuild && !player.isServer)
+        {
+            PedronsaDev.Console.Console.LogWarning("[Movement] loc_noclip is only available in Editor, Debug builds, or on the host.");
+            return;
+        }
 
         if (!loco)
         {

@@ -13,6 +13,9 @@ public class CameraRig : MonoBehaviour
     private Transform _target;
     public Camera Camera => _camera;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => Instance = null;
+
     private void Awake()
     {
         if (!Instance)

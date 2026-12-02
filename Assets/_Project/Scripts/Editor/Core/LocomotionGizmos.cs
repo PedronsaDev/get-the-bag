@@ -7,12 +7,14 @@ namespace Project.Core.Editor
 {
 internal static class LocomotionGizmos
 {
+    private static GUIStyle _miniLabelStyle;
+    private static GUIStyle _overheadLabelStyle;
+
     [DrawGizmo(GizmoType.Selected | GizmoType.NonSelected)]
     private static void Draw(LocomotionController controller, GizmoType type)
     {
         var selected = (type & GizmoType.Selected) != 0;
-        var settings = new SerializedObject(controller);
-        if (!selected && settings.FindProperty("_drawOnlyWhenSelected").boolValue) return;
+        if (!selected && controller.GizmoDrawOnlyWhenSelected) return;
         var motor = controller.Motor;
 
         if (!LocomotionController.GlobalGizmosEnabled || !controller.EnableGizmos) return;
@@ -27,19 +29,19 @@ internal static class LocomotionGizmos
         float height = motor.Capsule ? motor.Capsule.height : controller.StandingHeight;
         Vector3 center = pos + up * (height * 0.5f);
 
-        if (settings.FindProperty("_drawCapsuleBounds").boolValue)
+        if (controller.GizmoDrawCapsuleBounds)
         {
             Color capsuleColor = GetStateColor(controller);
             capsuleColor.a = selected ? 0.9f : 0.6f;
             DrawWireCapsule(pos, up, fwd, rgt, radius, height, capsuleColor);
         }
 
-        if (settings.FindProperty("_drawCeilingCheck").boolValue && height < controller.StandingHeight - 0.05f)
+        if (controller.GizmoDrawCeilingCheck && height < controller.StandingHeight - 0.05f)
         {
             float checkDist = controller.StandingHeight - height;
             Vector3 checkOrigin = pos + up * (height - radius);
             bool blocked = UnityPhysics.SphereCast(checkOrigin, radius * 0.9f, up, out RaycastHit ceilHit, checkDist,
-                settings.FindProperty("_ceilingCheckLayerMask").intValue, QueryTriggerInteraction.Ignore);
+                controller.CeilingCheckLayerMask, QueryTriggerInteraction.Ignore);
 
             if (blocked)
             {
@@ -57,7 +59,7 @@ internal static class LocomotionGizmos
             }
         }
 
-        if (settings.FindProperty("_drawVelocityVector").boolValue)
+        if (controller.GizmoDrawVelocityVector)
         {
             Vector3 velocity = motor.Velocity;
             float speed = velocity.magnitude;
@@ -82,7 +84,7 @@ internal static class LocomotionGizmos
             }
         }
 
-        if (settings.FindProperty("_drawInputVector").boolValue && controller.MoveInputVector.sqrMagnitude > 0.01f)
+        if (controller.GizmoDrawInputVector && controller.MoveInputVector.sqrMagnitude > 0.01f)
         {
             Color inputColor = new Color(1.0f, 0.65f, 0.0f, 0.95f);
             Vector3 inputOrigin = pos + up * 0.05f;
@@ -96,7 +98,7 @@ internal static class LocomotionGizmos
             UnityEditor.Handles.DrawWireDisc(inputOrigin, up, 0.1f);
         }
 
-        if (settings.FindProperty("_drawGroundStatus").boolValue)
+        if (controller.GizmoDrawGroundStatus)
         {
             if (motor.GroundingStatus.FoundAnyGround)
             {
@@ -124,7 +126,7 @@ internal static class LocomotionGizmos
             }
             else
             {
-                if (UnityPhysics.Raycast(pos, -up, out RaycastHit hit, 50f, settings.FindProperty("_ceilingCheckLayerMask").intValue,
+                if (UnityPhysics.Raycast(pos, -up, out RaycastHit hit, 50f, controller.CeilingCheckLayerMask,
                         QueryTriggerInteraction.Ignore))
                 {
                     UnityEditor.Handles.color = new Color(0.6f, 0.4f, 0.95f, 0.8f);
@@ -141,27 +143,8 @@ internal static class LocomotionGizmos
             }
         }
 
-        if (settings.FindProperty("_drawWallAndVaultChecks").boolValue)
+        if (controller.GizmoDrawWallAndVaultChecks)
         {
-            Vector3 waistPos = pos + up * (height * 0.5f);
-            float wallCheckDist = radius + 0.25f;
-
-            UnityEditor.Handles.color = new Color(0.2f, 0.75f, 0.9f, 0.5f);
-            UnityEditor.Handles.DrawLine(waistPos, waistPos + fwd * wallCheckDist);
-            UnityEditor.Handles.DrawLine(waistPos, waistPos - fwd * wallCheckDist);
-            UnityEditor.Handles.DrawLine(waistPos, waistPos + rgt * wallCheckDist);
-            UnityEditor.Handles.DrawLine(waistPos, waistPos - rgt * wallCheckDist);
-
-            if (controller.State is { CanWallJump: true, WallJumpNormal: { sqrMagnitude: > 0.1f } })
-            {
-                Color wjColor = new Color(0.1f, 0.9f, 0.9f, 1f);
-                Vector3 wjTip = waistPos + controller.State.WallJumpNormal * 1.2f;
-                UnityEditor.Handles.color = wjColor;
-                UnityEditor.Handles.DrawLine(waistPos, wjTip);
-                DrawArrowHead(wjTip, controller.State.WallJumpNormal, up, 0.15f, wjColor);
-                UnityEditor.Handles.Label(wjTip + up * 0.15f, "WALL JUMP READY", GetDebugMiniLabelStyle(wjColor));
-            }
-
             var vaultEval = controller.EvaluateVault();
 
             Vector3 lookFwd = (Application.isPlaying && controller.LookInputVector.sqrMagnitude > 0.1f)
@@ -172,7 +155,7 @@ internal static class LocomotionGizmos
             UnityEditor.Handles.color = vaultEval.HasWallHit
                 ? (vaultEval.CanVault ? Color.green : new Color(0.95f, 0.6f, 0.1f, 0.8f))
                 : new Color(0.2f, 0.5f, 1.0f, 0.4f);
-            UnityEditor.Handles.DrawLine(rayOriginMid, rayOriginMid + lookFwd * settings.FindProperty("_vaultCheckDistance").floatValue);
+            UnityEditor.Handles.DrawLine(rayOriginMid, rayOriginMid + lookFwd * controller.VaultCheckDistance);
 
             if (vaultEval.HasWallHit)
             {
@@ -218,7 +201,7 @@ internal static class LocomotionGizmos
             }
         }
 
-        if (settings.FindProperty("_drawOverheadStatus").boolValue)
+        if (controller.GizmoDrawOverheadStatus)
         {
             Vector3 headPos = pos + up * (height + 0.4f);
             float totalSpeed = motor.Velocity.magnitude;
@@ -234,16 +217,7 @@ internal static class LocomotionGizmos
                                 $"Ground: {(motor.GroundingStatus.FoundAnyGround ? (motor.GroundingStatus.IsStableOnGround ? "Stable" : "Unstable") : "Airborne")} ({slopeAngle:F1}\u00b0)\n" +
                                 $"Height: {height:F2}m / {controller.StandingHeight:F2}m";
 
-            Color labelColor = GetStateColor(controller);
-            var labelStyle = new GUIStyle
-            {
-                normal = { textColor = labelColor },
-                fontSize = selected ? 11 : 10,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter
-            };
-
-            UnityEditor.Handles.Label(headPos, statusText, labelStyle);
+            UnityEditor.Handles.Label(headPos, statusText, GetOverheadLabelStyle(GetStateColor(controller), selected));
         }
     }
 
@@ -297,14 +271,26 @@ internal static class LocomotionGizmos
 
     private static GUIStyle GetDebugMiniLabelStyle(Color textColor)
     {
-        return new GUIStyle
+        _miniLabelStyle ??= new GUIStyle
         {
-            normal = { textColor = textColor },
             fontSize = 9,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
+        _miniLabelStyle.normal.textColor = textColor;
+        return _miniLabelStyle;
     }
 
+    private static GUIStyle GetOverheadLabelStyle(Color textColor, bool selected)
+    {
+        _overheadLabelStyle ??= new GUIStyle
+        {
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter
+        };
+        _overheadLabelStyle.fontSize = selected ? 11 : 10;
+        _overheadLabelStyle.normal.textColor = textColor;
+        return _overheadLabelStyle;
+    }
 }
 }

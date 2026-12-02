@@ -1,4 +1,4 @@
-using Project.Player.Camera.Helpers;
+using Project.Core.Math;
 using Project.Player.Locomotion;
 using UnityEngine;
 
@@ -49,14 +49,15 @@ public class FPSCameraImpact : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] private float _bobAimMultiplier = 0.1f;
     [SerializeField] private float _bobBlendSpeed = 8f;
 
-    private readonly Vector3Spring _impactMath = new();
-    private readonly Vector3Spring _fireMath = new();
-    private readonly Vector3Spring _damageMath = new();
+    private Vector3 _impactValue;
+    private Vector3 _impactVelocity;
+    private Vector3 _fireValue;
+    private Vector3 _fireVelocity;
+    private Vector3 _damageValue;
+    private Vector3 _damageVelocity;
 
     private LocomotionPhase _lastPhase;
     private bool _wasJumped;
-    private bool _wasDoubleJumped;
-    private bool _wasVaulting;
     private float _bobPhase;
     private float _bobWeight;
     private Vector3 _bobRotation;
@@ -74,14 +75,14 @@ public class FPSCameraImpact : MonoBehaviour
     public void AddFireKick(float strength = 1f)
     {
         float headroom = _fireMaxPitch > 0f
-            ? Mathf.Clamp01(1f - Mathf.Abs(_fireMath.CurrentValue.x) / _fireMaxPitch)
+            ? Mathf.Clamp01(1f - Mathf.Abs(_fireValue.x) / _fireMaxPitch)
             : 1f;
         float k = strength * headroom;
 
-        _fireMath.AddVelocity(new Vector3(
+        _fireVelocity += new Vector3(
             _firePitchVelocity * k,
             Random.Range(-_fireYawVelocity, _fireYawVelocity) * k,
-            Random.Range(-_fireRollVelocity, _fireRollVelocity) * k));
+            Random.Range(-_fireRollVelocity, _fireRollVelocity) * k);
     }
 
     /// <summary>
@@ -90,10 +91,10 @@ public class FPSCameraImpact : MonoBehaviour
     public void AddDamageKick(float strength, float sideInput)
     {
         strength = Mathf.Clamp01(strength);
-        _damageMath.AddVelocity(new Vector3(
+        _damageVelocity += new Vector3(
             _damagePitchVelocity * strength,
             0f,
-            -_damageRollVelocity * Mathf.Clamp(sideInput, -1f, 1f) * strength));
+            -_damageRollVelocity * Mathf.Clamp(sideInput, -1f, 1f) * strength);
     }
 
     private void OnEnable()
@@ -113,9 +114,9 @@ public class FPSCameraImpact : MonoBehaviour
             _locomotionController.OnLandedAtSpeed -= HandleLanded;
         }
 
-        _impactMath.Reset();
-        _fireMath.Reset();
-        _damageMath.Reset();
+        _impactValue = _impactVelocity = Vector3.zero;
+        _fireValue = _fireVelocity = Vector3.zero;
+        _damageValue = _damageVelocity = Vector3.zero;
         _bobWeight = 0f;
         _bobRotation = Vector3.zero;
     }
@@ -123,9 +124,7 @@ public class FPSCameraImpact : MonoBehaviour
     private void HandlePhaseChanged(LocomotionPhase newPhase)
     {
         if (newPhase == LocomotionPhase.Vaulting && _lastPhase != LocomotionPhase.Vaulting)
-        {
-            _impactMath.AddVelocity(new Vector3(_vaultVelocity, 0f, 0f));
-        }
+            _impactVelocity += new Vector3(_vaultVelocity, 0f, 0f);
 
         _lastPhase = newPhase;
     }
@@ -135,7 +134,7 @@ public class FPSCameraImpact : MonoBehaviour
     {
         float t = Mathf.InverseLerp(_minLandSpeed, _fullLandSpeed, fallSpeed);
         if (t <= 0f) return;
-        _impactMath.AddVelocity(new Vector3(_landVelocity * Mathf.Lerp(0.35f, 1f, t), 0f, 0f));
+        _impactVelocity += new Vector3(_landVelocity * Mathf.Lerp(0.35f, 1f, t), 0f, 0f);
     }
 
     private void HandleImpacts(float dt)
@@ -144,12 +143,12 @@ public class FPSCameraImpact : MonoBehaviour
         bool isJumped = _locomotionController && _locomotionController.State.HasJumped &&
                         _locomotionController.State.Phase != LocomotionPhase.Vaulting;
         if (isJumped && !_wasJumped)
-            _impactMath.AddVelocity(new Vector3(_jumpVelocity, 0f, 0f));
+            _impactVelocity += new Vector3(_jumpVelocity, 0f, 0f);
         _wasJumped = isJumped;
 
-        _impactMath.Update(dt, _impactSpring);
-        _fireMath.Update(dt, _fireSpring);
-        _damageMath.Update(dt, _damageSpring);
+        DampedSpring.StepStiffness(ref _impactValue, ref _impactVelocity, Vector3.zero, _impactSpring, dt);
+        DampedSpring.StepStiffness(ref _fireValue, ref _fireVelocity, Vector3.zero, _fireSpring, dt);
+        DampedSpring.StepStiffness(ref _damageValue, ref _damageVelocity, Vector3.zero, _damageSpring, dt);
     }
 
     private void HandleBob(float dt, float aimProgress)
@@ -199,7 +198,7 @@ public class FPSCameraImpact : MonoBehaviour
     {
         if (!_impactPivot) return;
 
-        var value = _impactMath.CurrentValue + _fireMath.CurrentValue + _damageMath.CurrentValue + _bobRotation;
+        var value = _impactValue + _fireValue + _damageValue + _bobRotation;
         _impactPivot.localRotation = Quaternion.Euler(value.x, value.y, value.z);
     }
 }

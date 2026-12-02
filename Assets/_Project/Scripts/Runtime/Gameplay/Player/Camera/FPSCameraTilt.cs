@@ -5,7 +5,6 @@ namespace Project.Player.FPSCamera
 {
 public class FPSCameraTilt : MonoBehaviour
 {
-    [Header("Settings")]
     [Header("Procedural Tilt")]
     [SerializeField] private float _strafeTilt = 1.5f;
     [SerializeField] private float _slideTilt = 4.5f;
@@ -20,7 +19,9 @@ public class FPSCameraTilt : MonoBehaviour
     private void Awake()
     {
         if (!_locomotionController)
-            _locomotionController = GetComponent<LocomotionController>() ?? GetComponentInParent<LocomotionController>() ?? GetComponentInChildren<LocomotionController>();
+            _locomotionController = GetComponent<LocomotionController>() ??
+                                    GetComponentInParent<LocomotionController>() ??
+                                    GetComponentInChildren<LocomotionController>();
     }
 
     public void OnUpdate(float dt)
@@ -33,13 +34,22 @@ public class FPSCameraTilt : MonoBehaviour
     {
         if (!_locomotionController) return;
 
+        var state = _locomotionController.State;
         float targetRoll = 0f;
-        if (_locomotionController.State.IsSliding)
-            targetRoll = _slideTilt;
-        else if (_locomotionController.State.Phase == LocomotionPhase.Grounded)
-            targetRoll = -_locomotionController.State.MoveInput.x * _strafeTilt;
 
-        // Exponential smoothing: same feel at any frame rate (a plain dt*k lerp speeds up and slows down with FPS).
+        if (state.IsSliding)
+        {
+            float directionSign = Mathf.Abs(state.MoveInput.x) > 0.1f ? -Mathf.Sign(state.MoveInput.x) : 1f;
+            float speedScale = _locomotionController.Motor
+                ? Mathf.Clamp01(_locomotionController.Motor.BaseVelocity.magnitude / 6f)
+                : 1f;
+            targetRoll = _slideTilt * directionSign * Mathf.Lerp(0.4f, 1f, speedScale);
+        }
+        else if (state.Phase == LocomotionPhase.Grounded)
+        {
+            targetRoll = -state.MoveInput.x * _strafeTilt;
+        }
+
         _currentTilt = Mathf.Lerp(_currentTilt, targetRoll, 1f - Mathf.Exp(-_tiltSmoothness * dt));
     }
 
