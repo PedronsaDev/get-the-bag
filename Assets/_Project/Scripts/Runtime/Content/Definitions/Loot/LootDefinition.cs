@@ -1,6 +1,5 @@
 using Project.Definitions;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
 
 namespace Project.Definitions.Loot
 {
@@ -23,12 +22,10 @@ public class LootDefinition : ScriptableObject, IRegistryItem
     [Tooltip("Loses value when its bag lands hard.")]
     [SerializeField] private bool _fragile;
 
-    [Header("Addressables Visual References")] 
-    [SerializeField] private AssetReferenceT<GameObject> _prefabReference;
+    [Header("Visual Prefab")]
+    [SerializeField] private GameObject _prefab;
 
-    public string Guid => _id;
     public string Id => _id;
-    
     public string Name => string.IsNullOrEmpty(_name) ? name : _name;
     public string Description => _description;
     public Sprite Icon => _icon;
@@ -37,8 +34,7 @@ public class LootDefinition : ScriptableObject, IRegistryItem
     public LootCategory Category => _category;
     public LootRarity Rarity => _rarity;
     public bool Fragile => _fragile;
-    
-    public AssetReferenceT<GameObject> PrefabReference => _prefabReference;
+    public GameObject Prefab => _prefab;
 
 #if UNITY_EDITOR
     private void OnValidate()

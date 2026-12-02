@@ -1,4 +1,4 @@
-using Plugins.Outline;
+using System.Collections.Generic;
 using Project.Content;
 using Project.Core.Interaction;
 using Project.Core.Player;
@@ -10,12 +10,16 @@ namespace Project.Loot.World
 {
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
-public class WorldDuffleBag : NetworkBehaviour, IInteractable
+public class WorldDuffleBag : NetworkedInteractableBehaviour
 {
+    public const string PickupOptionId = "pickup";
+    public const string SwapOptionId = "swap";
+    private const float MaxServerPickupDistance = 5.0f;
+
     [Header("References")] 
     [SerializeField] private Rigidbody _rigidbody;
     [SerializeField] private Collider _collider;
-    [SerializeField] private MeshOutline _outline;
+    [SerializeField] private DuffleBagModel _model;
 
     [Header("Replicated Prompt Data")] 
     [SerializeField] private SyncVar<float> _netWeight = new(0f);
@@ -27,8 +31,11 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
     [SerializeField] private float _catchRadius = 2.5f;
     [Tooltip("How far from the catcher's facing, in degrees, the bag can be and still be caught.")]
     [SerializeField] private float _catchHalfAngle = 35f;
-    [SerializeField] private float _throwerCatchDelay = 0.5f;
     [SerializeField] private float _minFlightSpeed = 2f;
+
+    [Header("Swapping")]
+    [Tooltip("Seconds the interact key is held to swap this bag with the one on your back.")]
+    [SerializeField, Min(0.1f)] private float _swapHoldSeconds = 0.5f;
 
     [Header("Fragile Loot")]
     [Tooltip("Impacts slower than this cost nothing.")]
@@ -43,36 +50,56 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
     private Color _outlineColor = new Color(1f, 0.85f, 0.2f);
     [SerializeField, ColorUsage(true, false)] 
     private Color _hoverOutlineColor = new Color(1f, 1f, 1f);
+    [SerializeField, ColorUsage(true, false)]
+    private Color _damagedOutlineColor = new Color(1f, 0.1f, 0.1f);
+    [Tooltip("Seconds the outline takes to fade from the damage color back to normal.")]
+    [SerializeField] private float _damagedFlashDuration = 0.8f;
 
     private DuffleBagSnapshot _snapshot;
     private bool _isClaimed;
     private bool _inFlight;
     private PlayerID? _thrownBy;
-    private float _thrownAt;
 
     public float Weight => _netWeight.value;
     public int Value => _netValue.value;
     public int ItemCount => _netItemCount.value;
 
-    public string InteractionPrompt =>
-        $"[F] to pick up Duffle Bag (${_netValue.value} - {_netWeight.value:F1}kg)";
-
-    public string HoldPrompt => null;
-    public string TargetName => "Duffle Bag";
-    public string Subtext => _netDamagedCount.value > 0
+    public override string TargetName => "Duffle Bag";
+    public override string Subtext => _netDamagedCount.value > 0
         ? $"{_netItemCount.value} items (${_netValue.value})  {_netDamagedCount.value} damaged"
         : $"{_netItemCount.value} items (${_netValue.value})";
-    public Color AccentColor => new Color(1f, 0.85f, 0.2f);
-    public InteractionMode Mode => InteractionMode.Instant;
-    public float HoldDuration => 0f;
+    public override Color AccentColor => new(1f, 0.85f, 0.2f);
+    public override InteractionPriority Priority => InteractionPriority.High;
 
-    private void Awake()
+    protected override void Awake()
     {
+        base.Awake();
+        _autoHighlightOutline = false;
         if (!_rigidbody) _rigidbody = GetComponent<Rigidbody>();
         if (!_collider) _collider = GetComponentInChildren<Collider>();
-        if (!_outline) _outline = GetComponent<MeshOutline>();
+        if (!_model) _model = GetComponentInChildren<DuffleBagModel>(true);
     }
-    
+
+    protected override void OnSpawned()
+    {
+        _netItemCount.onChanged += HandleItemCountChanged;
+        UpdateModel();
+    }
+
+    protected override void OnDespawned()
+    {
+        _netItemCount.onChanged -= HandleItemCountChanged;
+        base.OnDespawned();
+    }
+
+    private void HandleItemCountChanged(int _) => UpdateModel();
+
+    private void UpdateModel()
+    {
+        if (_model)
+            _model.SetEmpty(_netItemCount.value <= 0);
+    }
+
     public void Initialize(DuffleBagSnapshot snapshot)
     {
         _snapshot = snapshot;
@@ -81,17 +108,18 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         _netItemCount.value = CountItems(damagedOnly: false);
         _netDamagedCount.value = CountItems(damagedOnly: true);
         _isClaimed = false;
+        UpdateModel();
         if (_outline) _outline.OutlineColor = _outlineColor;
     }
     
     public void Throw(Vector3 velocity, PlayerID? thrownBy = null)
     {
-        if (!_rigidbody) return;
+        if (!_rigidbody) 
+            return;
 
         _rigidbody.linearVelocity = velocity;
         _rigidbody.angularVelocity = Random.insideUnitSphere * 3f;
         _thrownBy = thrownBy;
-        _thrownAt = Time.time;
         _inFlight = velocity.sqrMagnitude >= _minFlightSpeed * _minFlightSpeed;
     }
 
@@ -118,7 +146,7 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         {
             var player = players[i];
             if (!player || player.IsDead || player.IsDowned) continue;
-            if (_thrownBy.HasValue && player.PlayerID == _thrownBy && Time.time - _thrownAt < _throwerCatchDelay) continue;
+            if (_thrownBy.HasValue && player.PlayerID == _thrownBy) continue;
             if (!player.TryGetComponent(out IDuffleBagCarrier carrier) || !carrier.CanTakeBag) continue;
             if (!IsInCatchReach(carrier, position)) continue;
 
@@ -174,6 +202,24 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         _snapshot.TotalValue = value;
         _netValue.value = value;
         _netDamagedCount.value = CountItems(damagedOnly: true);
+        NotifyDamaged();
+    }
+
+    private void NotifyDamaged()
+    {
+        if (isSpawned)
+            RpcFlashDamaged();
+        else
+            FlashDamagedOutline();
+    }
+
+    [ObserversRpc(runLocally: true)]
+    private void RpcFlashDamaged() => FlashDamagedOutline();
+
+    private void FlashDamagedOutline()
+    {
+        if (_outline)
+            _outline.Flash(_damagedOutlineColor, _damagedFlashDuration);
     }
 
     private int CountItems(bool damagedOnly)
@@ -190,56 +236,82 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         return count;
     }
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        if (_isClaimed || interactor == null) return false;
+        bool canPickUp = false;
+        bool canSwap = false;
+        string disabledReason = null;
 
-        if (interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
+        if (!_isClaimed && context.InteractorGameObject &&
+            context.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
         {
-            return carrier.CanTakeBag;
+            canPickUp = carrier.CanTakeBag;
+            canSwap = carrier.HasBag;
+            if (!canPickUp)
+                disabledReason = "Hands full";
         }
 
-        return false;
+        string label = $"Pick Up Duffle Bag (${_netValue.value} - {_netWeight.value:F1}kg)";
+        options.Add(InteractionOption.Press(
+            PickupOptionId,
+            label,
+            isEnabled: canPickUp,
+            disabledReason: disabledReason,
+            dropsHandBag: false));
+
+        options.Add(InteractionOption.Hold(
+            SwapOptionId,
+            "Swap With Back Bag",
+            _swapHoldSeconds,
+            isEnabled: canSwap,
+            dropsHandBag: false,
+            hideWhenDisabled: true));
     }
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
-        if (interactor != null && interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
-        {
-            if (!carrier.CanTakeBag)
-                return "Hands full";
-        }
+        if (_isClaimed || !context.InteractorGameObject) return;
 
-        return null;
-    }
-
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
-    {
-        if (_isClaimed || interactor == null) return;
-
+        bool isSwap = option.Id == SwapOptionId;
         if (!HasAuthority)
-            RpcRequestPickup();
-        else if (interactor.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
-            TryGiveTo(carrier);
+        {
+            if (isSwap) RpcRequestSwap();
+            else RpcRequestPickup();
+        }
+        else if (context.InteractorGameObject.TryGetComponent(out IDuffleBagCarrier carrier))
+        {
+            if (isSwap) TrySwapWith(carrier);
+            else TryGiveTo(carrier);
+        }
+    }
+
+    [ServerRpc(requireOwnership: false)]
+    private void RpcRequestSwap(RPCInfo info = default)
+    {
+        if (_isClaimed) return;
+        if (!TryValidateServerSender(info, out var senderPlayer, MaxServerPickupDistance))
+            return;
+
+        if (senderPlayer.TryGetComponent(out IDuffleBagCarrier carrier))
+            TrySwapWith(carrier);
+    }
+
+    private void TrySwapWith(IDuffleBagCarrier carrier)
+    {
+        if (_isClaimed || !carrier.TrySwapBackBag(_snapshot, transform.position, transform.rotation)) return;
+
+        _isClaimed = true;
+        SafeDespawn();
     }
 
     [ServerRpc(requireOwnership: false)]
     private void RpcRequestPickup(RPCInfo info = default)
     {
         if (_isClaimed) return;
+        if (!TryValidateServerSender(info, out var senderPlayer, MaxServerPickupDistance))
+            return;
 
-        PlayerIdentifier senderPlayer = null;
-        for (int i = 0; i < PlayerIdentifier.ActivePlayers.Count; i++)
-        {
-            var player = PlayerIdentifier.ActivePlayers[i];
-            if (player && player.PlayerID == info.sender)
-            {
-                senderPlayer = player;
-                break;
-            }
-        }
-
-        if (senderPlayer && senderPlayer.TryGetComponent(out IDuffleBagCarrier carrier))
+        if (senderPlayer.TryGetComponent(out IDuffleBagCarrier carrier))
             TryGiveTo(carrier);
     }
 
@@ -264,15 +336,15 @@ public class WorldDuffleBag : NetworkBehaviour, IInteractable
         return true;
     }
 
-    public void OnHoverEnter(IPlayerInteractor interactor)
+    public override void OnHoverEnter(in InteractionContext context)
     {
-        if (_outline) 
-            _outline.OutlineColor = _hoverOutlineColor; 
+        if (_outline)
+            _outline.OutlineColor = _hoverOutlineColor;
     }
 
-    public void OnHoverExit(IPlayerInteractor interactor)
+    public override void OnHoverExit(in InteractionContext context)
     {
-        if (_outline) 
+        if (_outline)
             _outline.OutlineColor = _outlineColor;
     }
 

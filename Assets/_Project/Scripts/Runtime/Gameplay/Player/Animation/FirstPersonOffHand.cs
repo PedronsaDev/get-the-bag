@@ -1,4 +1,4 @@
-using Project.Combat.Weapons;
+using Project.Loot;
 using Project.Player.Combat;
 using Project.Player.FPSCamera;
 using Project.Player.Locomotion;
@@ -54,12 +54,13 @@ public class FirstPersonOffHand : MonoBehaviour
     [Tooltip("Share of the bag's swing that tilts the carrying hand.")]
     [SerializeField, Range(0f, 1f)] private float _handTiltWithSwing = 0.5f;
 
-    private WeaponInstance _boundView;
+    private Transform _boundView;
     private Transform _upperArm;
     private Transform _lowerArm;
     private Transform _hand;
     private HandGripPose _grip;
     private Transform _bag;
+    private DuffleBagModel _bagModel;
     private Quaternion _bagRotationInBody = Quaternion.identity;
     private float _weight;
     private readonly BagSway _sway = new();
@@ -108,7 +109,7 @@ public class FirstPersonOffHand : MonoBehaviour
     {
         if (!_presenter || !_camera) return false;
 
-        var view = _presenter.FirstPersonVisual;
+        var view = _presenter.FirstPersonArmsRoot;
         if (view == _boundView) return _hand;
 
         _boundView = view;
@@ -146,6 +147,7 @@ public class FirstPersonOffHand : MonoBehaviour
         if (!EnsureBag()) return;
 
         SetBagVisible(carrying);
+        if (_bagModel) _bagModel.SetEmpty(_bags.IsHandBagEmpty);
         _bag.SetPositionAndRotation(
             _hand.position + _sway.Swing * Vector3.down * _bagHangDistance + _sway.Bounce,
             _sway.Swing * Body.rotation * _bagRotationInBody);
@@ -175,6 +177,7 @@ public class FirstPersonOffHand : MonoBehaviour
 
         SetLayerRecursively(copy, _hand.gameObject.layer);
         _bag = copy.transform;
+        _bagModel = copy.GetComponentInChildren<DuffleBagModel>(true);
         return true;
     }
 

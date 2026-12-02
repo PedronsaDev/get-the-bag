@@ -1,4 +1,5 @@
 using System;
+using Project.Core.Math;
 using UnityEngine;
 
 namespace Project.Player.Animation
@@ -124,10 +125,7 @@ public sealed class BagSway
 
         // x: forward swing, y: swing to the right. The bag lags behind acceleration and swings out of turns.
         Vector2 push = new(-localAcceleration.z * drive, -localAcceleration.x * drive - yawRate * settings.TurnDrive);
-        Vector2 angularAcceleration = push * stiffness - _swing * stiffness - _swingVelocity * damping;
-
-        _swingVelocity += angularAcceleration * deltaTime;
-        _swing += _swingVelocity * deltaTime;
+        DampedSpring.StepStiffness(ref _swing, ref _swingVelocity, push, stiffness, damping, deltaTime);
 
         float limit = settings.MaxSwingDegrees;
         if (_swing.sqrMagnitude > limit * limit)
@@ -147,8 +145,8 @@ public sealed class BagSway
         float target = Mathf.Sin(_stepPhase * Mathf.PI * 2f) * height * walkAmount;
 
         _bounceVelocity -= landingSpeed * settings.LandingKick;
-        _bounceVelocity += (-(_bounce - target) * settings.BounceStiffness - _bounceVelocity * settings.BounceDamping) * deltaTime;
-        _bounce += _bounceVelocity * deltaTime;
+        DampedSpring.StepStiffness(ref _bounce, ref _bounceVelocity, target,
+            settings.BounceStiffness, settings.BounceDamping, deltaTime);
     }
 
     private void ComposeOutputs(Quaternion flat, float weight01, float hangLength, BagSwaySettings settings)

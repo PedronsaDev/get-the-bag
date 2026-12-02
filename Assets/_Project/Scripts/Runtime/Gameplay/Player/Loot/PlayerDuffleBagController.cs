@@ -1,12 +1,13 @@
 using System;
 using System.Collections.Generic;
-using Project.Content;
 using Project.Core.Input;
 using Project.Core.Raid;
-using Project.Loot;
+using Project.Core.UI;
 using Project.Definitions.Loot;
+using Project.Loot;
 using Project.Loot.World;
 using Project.Player.FPSCamera;
+using Project.Player.Health;
 using Project.Player.Input;
 using Project.Player.Locomotion;
 using PurrNet;
@@ -17,10 +18,18 @@ namespace Project.Player.Loot
 [DisallowMultipleComponent]
 public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 {
+    private const float MaxThrowerSpeed = 15f;
+    private const float EmptyBagWeightKg = 0.001f;
+    private const float MaxThrowOriginDistance = 1.5f;
+    private const float FallbackThrowForwardOffset = 0.45f;
+    private const float BagSpawnRadius = 0.3f;
+
+    private static readonly RaycastHit[] SpawnObstructionHits = new RaycastHit[8];
+
     [Header("References")]
     [SerializeField] private LocalPlayerInputProvider _inputProvider;
     [SerializeField] private LocomotionController _locomotionController;
-    [SerializeField] private PlayerDownedState _downedState;
+    [SerializeField] private PlayerHealthSystem _health;
 
     [Header("Capacity & Weight")]
     [SerializeField] private float _maxCapacityKg = 30.0f;
@@ -41,8 +50,8 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     [SerializeField] private float _minThrowForce = 4f;
     [SerializeField] private float _maxThrowForce = 10f;
     [SerializeField] private float _throwUpwardSpeed = 2.5f;
+    [Tooltip("Where a thrown bag appears. Child of the camera pitch pivot so it follows the aim.")]
     [SerializeField] private Transform _dropSpawnPoint;
-    [SerializeField] private Vector3 _dropSpawnPointOffset;
 
     [Header("Visuals (Optional)")]
     [SerializeField] private GameObject _wornBagVisual;
@@ -60,6 +69,9 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     private readonly List<DuffleBagItemEntry> _stowedItems = new();
     private readonly List<DuffleBagItemEntry> _handBagItems = new();
     private float _throwChargeTimer;
+    private bool _subscribed;
+    private DuffleBagModel _wornBagModel;
+    private DuffleBagModel _handBagModel;
 
     public bool HasBag => _hasBag.value;
     public bool HasHandBag => _hasHandBag.value;
@@ -72,36 +84,32 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     public float HandBagWeight => _handBagWeight.value;
     public int CarriedValue => _currentValue.value + _handBagValue.value;
     public float EncumbranceRatio => _maxCapacityKg > 0.01f ? Mathf.Clamp01(_currentWeight.value / _maxCapacityKg) : 0f;
+    public float HandBagEncumbranceRatio => _maxCapacityKg > 0.01f ? Mathf.Clamp01(_handBagWeight.value / _maxCapacityKg) : 0f;
+    public float ThrowChargeNormalized => _maxChargeDuration > 0.001f ? Mathf.Clamp01(_throwChargeTimer / _maxChargeDuration) : 0f;
+    public bool IsChargingThrow => _throwChargeTimer > 0f;
     public IReadOnlyList<DuffleBagItemEntry> StowedItems => _stowedItems;
+    public IReadOnlyList<DuffleBagItemEntry> HandBagItems => _handBagItems;
     public GameObject HandBagVisual => _handBagVisual;
     public GameObject WornBagVisual => _wornBagVisual;
-    public Vector3 CatchPoint => MovingBody.position + Vector3.up * 1.2f;
+    public bool IsWornBagEmpty => _currentWeight.value <= EmptyBagWeightKg && _currentValue.value <= 0;
+    public bool IsHandBagEmpty => _handBagWeight.value <= EmptyBagWeightKg && _handBagValue.value <= 0;
+    public Vector3 CatchPoint => BodyCenter;
     public Vector3 FacingDirection => MovingBody.forward;
 
     public event Action OnBagStateChanged;
     public event Action<float, float> OnWeightChanged;
     public event Action<int> OnValueChanged;
-    public event Action<LootDefinition> OnItemStowed;
 
     private void Awake()
     {
         ResolveReferences();
-
-        _hasBag.onChanged += HandleSlotChanged;
-        _hasHandBag.onChanged += HandleSlotChanged;
-        _handBagValue.onChanged += HandleHandBagValueChanged;
-        _currentWeight.onChanged += HandleWeightChanged;
-        _currentValue.onChanged += HandleValueChanged;
-
-        if (_downedState)
-        {
-            _downedState.OnDownedStateChanged += HandleDownedStateChanged;
-            _downedState.OnTrueDeath += HandleTrueDeath;
-        }
     }
 
     private void ResolveReferences()
     {
+        if (_wornBagVisual) _wornBagModel = _wornBagVisual.GetComponentInChildren<DuffleBagModel>(true);
+        if (_handBagVisual) _handBagModel = _handBagVisual.GetComponentInChildren<DuffleBagModel>(true);
+
         if (!_dropSpawnPoint)
         {
             var cameraController = GetComponentInChildren<FPSCameraController>(true);
@@ -110,17 +118,17 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
         if (!_inputProvider) _inputProvider = GetComponent<LocalPlayerInputProvider>();
         if (!_locomotionController) _locomotionController = transform.root.GetComponentInChildren<LocomotionController>(true);
-        if (!_downedState) _downedState = transform.root.GetComponentInChildren<PlayerDownedState>(true);
+        if (!_health) _health = transform.root.GetComponentInChildren<PlayerHealthSystem>(true);
     }
 
     protected override void OnSpawned()
     {
+        SubscribeEvents();
+        _throwChargeTimer = 0f;
         UpdateVisuals();
         ApplyCarryLimits();
     }
 
-    // PurrNet calls this on the server just before it destroys a leaving player's pawn.
-    // Dropping the bags there lets the rest of the crew still carry the loot out.
     protected override void OnOwnerDisconnected(PlayerID ownerId)
     {
         base.OnOwnerDisconnected(ownerId);
@@ -132,22 +140,66 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
     protected override void OnDespawned()
     {
+        UnsubscribeEvents();
+        _throwChargeTimer = 0f;
+        base.OnDespawned();
+    }
+
+    protected override void OnDestroy()
+    {
+        UnsubscribeEvents();
+        base.OnDestroy();
+    }
+
+    private void SubscribeEvents()
+    {
+        if (_subscribed)
+            return;
+
+        _subscribed = true;
+        _hasBag.onChanged += HandleSlotChanged;
+        _hasHandBag.onChanged += HandleSlotChanged;
+        _handBagWeight.onChanged += HandleHandBagWeightChanged;
+        _handBagValue.onChanged += HandleHandBagValueChanged;
+        _currentWeight.onChanged += HandleWeightChanged;
+        _currentValue.onChanged += HandleValueChanged;
+
+        if (_health)
+        {
+            _health.OnDownedStateChanged += HandleDownedStateChanged;
+            _health.OnTrueDeath += HandleTrueDeath;
+        }
+
+        if (_locomotionController)
+            _locomotionController.OnVaultStarted += HandleVaultStarted;
+    }
+
+    private void UnsubscribeEvents()
+    {
+        if (!_subscribed)
+            return;
+
+        _subscribed = false;
         _hasBag.onChanged -= HandleSlotChanged;
         _hasHandBag.onChanged -= HandleSlotChanged;
+        _handBagWeight.onChanged -= HandleHandBagWeightChanged;
         _handBagValue.onChanged -= HandleHandBagValueChanged;
         _currentWeight.onChanged -= HandleWeightChanged;
         _currentValue.onChanged -= HandleValueChanged;
 
-        if (_downedState)
+        if (_health)
         {
-            _downedState.OnDownedStateChanged -= HandleDownedStateChanged;
-            _downedState.OnTrueDeath -= HandleTrueDeath;
+            _health.OnDownedStateChanged -= HandleDownedStateChanged;
+            _health.OnTrueDeath -= HandleTrueDeath;
         }
+
+        if (_locomotionController)
+            _locomotionController.OnVaultStarted -= HandleVaultStarted;
     }
 
     private void Update()
     {
-        if (!isOwner)
+        if (!isOwner || !_inputProvider)
             return;
 
         ProcessThrowInput(_inputProvider.GetCurrentInput(), Time.deltaTime);
@@ -155,7 +207,9 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
     private void ProcessThrowInput(PlayerInputData input, float deltaTime)
     {
-        if (!HasAnyBag)
+        bool blocked = UIBlockerSystem.IsActionsBlocked || (_health && !_health.IsAlive);
+
+        if (!HasAnyBag || blocked)
         {
             _throwChargeTimer = 0f;
             return;
@@ -164,23 +218,36 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         if (input.DropBagHeld)
             _throwChargeTimer = Mathf.Min(_throwChargeTimer + deltaTime, _maxChargeDuration);
 
-        if (!input.DropBagReleased)
+        if (input.DropBagReleased)
+        {
+            bool isTap = _throwChargeTimer <= _quickDropMaxHoldSeconds;
+            if (isTap)
+                DropBag();
+            else
+                ThrowBag(GetThrowSpeed());
+
+            _throwChargeTimer = 0f;
             return;
+        }
 
-        bool isTap = _throwChargeTimer <= _quickDropMaxHoldSeconds;
-        if (isTap && _hasHandBag.value)
-            DropHandBag();
-        else
-            ThrowBag(GetThrowSpeed());
+        if (!input.DropBagHeld)
+            _throwChargeTimer = 0f;
+    }
 
-        _throwChargeTimer = 0f;
+    public static float ComputeThrowSpeed(
+        float chargeNormalized,
+        float minForce,
+        float maxForce,
+        float thrownBagEncumbrance)
+    {
+        float rawSpeed = Mathf.Lerp(minForce, maxForce, Mathf.Clamp01(chargeNormalized));
+        return rawSpeed * Mathf.Lerp(1.0f, 0.65f, Mathf.Clamp01(thrownBagEncumbrance));
     }
 
     private float GetThrowSpeed()
     {
-        float chargeRatio = _maxChargeDuration > 0f ? _throwChargeTimer / _maxChargeDuration : 0f;
-        float rawSpeed = Mathf.Lerp(_minThrowForce, _maxThrowForce, chargeRatio);
-        return rawSpeed * Mathf.Lerp(1.0f, 0.65f, EncumbranceRatio);
+        float thrownEncumbrance = _hasHandBag.value ? HandBagEncumbranceRatio : EncumbranceRatio;
+        return ComputeThrowSpeed(ThrowChargeNormalized, _minThrowForce, _maxThrowForce, thrownEncumbrance);
     }
 
     public void ThrowBag(float throwSpeed)
@@ -189,18 +256,44 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
             return;
 
         Vector3 aimDirection = _dropSpawnPoint ? _dropSpawnPoint.forward : MovingBody.forward;
-        Vector3 playerVelocity = _locomotionController ? _locomotionController.Motor.Velocity : Vector3.zero;
+        Vector3 spawnOrigin = _dropSpawnPoint
+            ? _dropSpawnPoint.position
+            : BodyCenter + aimDirection * FallbackThrowForwardOffset;
+        Vector3 playerVelocity = _locomotionController && _locomotionController.Motor
+            ? _locomotionController.Motor.Velocity
+            : Vector3.zero;
 
         if (isServer)
-            ThrowBagServer(aimDirection, throwSpeed, playerVelocity);
+            ThrowBagServer(aimDirection, spawnOrigin, throwSpeed, playerVelocity);
         else
-            RpcRequestThrowBag(aimDirection, throwSpeed, playerVelocity);
+            RpcRequestThrowBag(aimDirection, spawnOrigin, throwSpeed, playerVelocity);
+    }
+
+    public void DropBag()
+    {
+        if (!HasAnyBag)
+            return;
+
+        _throwChargeTimer = 0f;
+
+        if (isServer)
+            DropBagServer();
+        else
+            RpcRequestDropBag();
+    }
+
+    [ServerRpc(requireOwnership: true)]
+    private void RpcRequestThrowBag(Vector3 aimForward, Vector3 spawnOrigin, float throwSpeed, Vector3 playerVelocity, RPCInfo info = default)
+    {
+        ThrowBagServer(aimForward, spawnOrigin, throwSpeed, playerVelocity);
     }
 
     public void DropHandBag()
     {
         if (!_hasHandBag.value)
             return;
+
+        _throwChargeTimer = 0f;
 
         if (isServer)
             DropHandBagServer();
@@ -209,9 +302,9 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
     }
 
     [ServerRpc(requireOwnership: true)]
-    private void RpcRequestThrowBag(Vector3 aimForward, float throwSpeed, Vector3 playerVelocity, RPCInfo info = default)
+    private void RpcRequestDropBag(RPCInfo info = default)
     {
-        ThrowBagServer(aimForward, throwSpeed, playerVelocity);
+        DropBagServer();
     }
 
     [ServerRpc(requireOwnership: true)]
@@ -256,6 +349,16 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         return true;
     }
 
+    public bool TrySwapBackBag(DuffleBagSnapshot incoming, Vector3 dropPosition, Quaternion dropRotation)
+    {
+        if (!isServer || !_hasBag.value || !_duffleBagPrefab) return false;
+
+        var previous = new DuffleBagSnapshot(_stowedItems, _currentWeight.value, _currentValue.value);
+        EquipBag(incoming);
+        SpawnWorldBag(previous, dropPosition, dropRotation);
+        return true;
+    }
+
     public bool TryStowItem(LootDefinition item)
     {
         if (!isServer) return false;
@@ -267,16 +370,7 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         DuffleBagItems.Merge(_stowedItems, new DuffleBagItemEntry(item.Id, 1));
         _currentWeight.value += item.WeightKg;
         _currentValue.value += item.BaseValue;
-
-        RpcNotifyItemStowed(item.Id);
         return true;
-    }
-
-    [ObserversRpc(runLocally: true)]
-    private void RpcNotifyItemStowed(string itemId)
-    {
-        if (GameContent.LootRegistry.TryGetById(itemId, out var def))
-            OnItemStowed?.Invoke(def);
     }
 
     public void CopyCarriedItems(List<DuffleBagItemEntry> into)
@@ -285,7 +379,6 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         DuffleBagItems.MergeAll(into, _handBagItems);
     }
 
-    // Also removes the hand bag, not just its contents.
     public void ClearBagContents()
     {
         if (!isServer) return;
@@ -316,27 +409,65 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         return snapshot;
     }
 
-    private void ThrowBagServer(Vector3 aimForward, float throwSpeed, Vector3 playerVelocity)
+    private void ThrowBagServer(Vector3 aimForward, Vector3 spawnOrigin, float throwSpeed, Vector3 playerVelocity)
     {
         if (!isServer || !HasAnyBag || !_duffleBagPrefab) return;
 
-        // Values come from the owning client; keep them inside what a real throw can produce.
         aimForward = IsFinite(aimForward) && aimForward.sqrMagnitude > 0.01f ? aimForward.normalized : MovingBody.forward;
         throwSpeed = float.IsFinite(throwSpeed) ? Mathf.Clamp(throwSpeed, 0f, _maxThrowForce) : _minThrowForce;
         playerVelocity = IsFinite(playerVelocity) ? Vector3.ClampMagnitude(playerVelocity, MaxThrowerSpeed) : Vector3.zero;
 
         var snapshot = _hasHandBag.value ? TakeHandBag() : TakeBackBag();
-        Vector3 spawnOrigin = _dropSpawnPoint ? _dropSpawnPoint.position : MovingBody.position + Vector3.up * 1.2f;
-        Vector3 spawnPosition = spawnOrigin + aimForward * 0.8f + _dropSpawnPointOffset;
+        Vector3 spawnPosition = ClampToFirstObstruction(ValidateThrowOrigin(spawnOrigin, aimForward));
 
         var bag = SpawnWorldBag(snapshot, spawnPosition, Quaternion.LookRotation(aimForward));
         bag.Throw(aimForward * throwSpeed + playerVelocity + Vector3.up * _throwUpwardSpeed, owner);
     }
 
-    private void DropHandBagServer()
+    private Vector3 ValidateThrowOrigin(Vector3 requestedOrigin, Vector3 aimForward)
+    {
+        Vector3 eyeOrigin = PlayerStanceOrigin.GetEyePosition(MovingBody, CurrentStance);
+        bool isPlausible = IsFinite(requestedOrigin) &&
+                           (requestedOrigin - eyeOrigin).sqrMagnitude <= MaxThrowOriginDistance * MaxThrowOriginDistance;
+        return isPlausible ? requestedOrigin : eyeOrigin + aimForward * FallbackThrowForwardOffset;
+    }
+
+    private Vector3 ClampToFirstObstruction(Vector3 spawnOrigin)
+    {
+        Vector3 start = BodyCenter;
+        Vector3 toOrigin = spawnOrigin - start;
+        float distance = toOrigin.magnitude;
+        if (distance < 0.001f) return spawnOrigin;
+
+        Vector3 direction = toOrigin / distance;
+        int hitCount = Physics.SphereCastNonAlloc(start, BagSpawnRadius, direction, SpawnObstructionHits, distance,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+
+        float nearestHit = distance;
+        for (int i = 0; i < hitCount; i++)
+        {
+            var hit = SpawnObstructionHits[i];
+            if (hit.collider.transform.root == transform.root) continue;
+            if (hit.distance < nearestHit) nearestHit = hit.distance;
+        }
+
+        return start + direction * nearestHit;
+    }
+
+    public void DropHandBagServer()
     {
         if (!isServer || !_hasHandBag.value || !_duffleBagPrefab) return;
         DropAtFeet(TakeHandBag(), 0.6f);
+    }
+
+    private void DropBagServer()
+    {
+        if (!isServer || !_duffleBagPrefab) return;
+
+        if (_hasHandBag.value)
+            DropAtFeet(TakeHandBag(), 0.6f);
+        else if (_hasBag.value)
+            DropAtFeet(TakeBackBag(), 0.6f);
     }
 
     private void DropAllBagsServer()
@@ -355,12 +486,15 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         bag.Throw(Vector3.zero, owner);
     }
 
-    private const float MaxThrowerSpeed = 15f;
-
     private static bool IsFinite(Vector3 value) =>
         float.IsFinite(value.x) && float.IsFinite(value.y) && float.IsFinite(value.z);
 
-    // The pawn root stays at the spawn point; the locomotion body is the transform that actually moves.
+    private PlayerStance CurrentStance => _health && _health.IsDowned
+        ? PlayerStance.Downed
+        : (_locomotionController ? _locomotionController.CurrentStance : PlayerStance.Standing);
+
+    private Vector3 BodyCenter => PlayerStanceOrigin.GetChestPosition(MovingBody, CurrentStance);
+
     private Transform MovingBody => _locomotionController ? _locomotionController.transform : transform;
 
     private WorldDuffleBag SpawnWorldBag(DuffleBagSnapshot snapshot, Vector3 position, Quaternion rotation)
@@ -371,6 +505,12 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
 
         bag.Initialize(snapshot);
         return bag;
+    }
+
+    private void HandleVaultStarted()
+    {
+        if (isOwner && _hasHandBag.value)
+            DropHandBag();
     }
 
     private void HandleDownedStateChanged(bool isDowned)
@@ -390,15 +530,30 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         OnBagStateChanged?.Invoke();
     }
 
-    private void HandleHandBagValueChanged(int _) => OnBagStateChanged?.Invoke();
+    private void HandleHandBagWeightChanged(float _)
+    {
+        UpdateBagModels();
+        OnBagStateChanged?.Invoke();
+    }
+
+    private void HandleHandBagValueChanged(int _)
+    {
+        UpdateBagModels();
+        OnBagStateChanged?.Invoke();
+    }
 
     private void HandleWeightChanged(float weight)
     {
+        UpdateBagModels();
         ApplyCarryLimits();
         OnWeightChanged?.Invoke(weight, _maxCapacityKg);
     }
 
-    private void HandleValueChanged(int value) => OnValueChanged?.Invoke(value);
+    private void HandleValueChanged(int value)
+    {
+        UpdateBagModels();
+        OnValueChanged?.Invoke(value);
+    }
 
     private void ApplyCarryLimits()
     {
@@ -410,14 +565,22 @@ public class PlayerDuffleBagController : NetworkBehaviour, IDuffleBagCarrier
         float speed = 1f - _backBagSpeedPenaltyAtFull * EncumbranceRatio;
         if (handFull) speed *= _handBagSpeedMultiplier;
 
-        bool canSprintAndVault = !heavyBack && !handFull;
-        _locomotionController.SetCarryLimits(speed, canSprintAndVault, canSprintAndVault);
+        bool canSprint = !heavyBack && !handFull;
+        bool canVault = !heavyBack;
+        _locomotionController.SetCarryLimits(speed, canSprint, canVault);
     }
 
     private void UpdateVisuals()
     {
         if (_wornBagVisual) _wornBagVisual.SetActive(_hasBag.value);
         if (_handBagVisual) _handBagVisual.SetActive(_hasHandBag.value);
+        UpdateBagModels();
+    }
+
+    private void UpdateBagModels()
+    {
+        if (_wornBagModel) _wornBagModel.SetEmpty(IsWornBagEmpty);
+        if (_handBagModel) _handBagModel.SetEmpty(IsHandBagEmpty);
     }
 }
 }

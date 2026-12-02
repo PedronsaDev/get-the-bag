@@ -20,6 +20,8 @@ MonoBehaviour:
   _weightKg: 1
   _category: 0
   _rarity: 0
+  _fragile: 0
+  _prefab: {fileID: 5208718796380851908, guid: 4f1c26e91dacfde4184a0f1b416a117d, type: 3}
   _prefabReference:
     m_AssetGUID: 4f1c26e91dacfde4184a0f1b416a117d
     m_SubObjectName: 

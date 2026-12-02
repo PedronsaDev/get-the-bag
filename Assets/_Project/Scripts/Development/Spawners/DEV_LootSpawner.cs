@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
-using Project.Core.Interaction;
 using Project.Content;
+using Project.Core.Interaction;
+using Project.Definitions.Loot;
 using Project.Logging;
 using Project.Loot;
-using Project.Definitions.Loot;
 using PurrNet;
 using UnityEngine;
 
@@ -22,80 +21,64 @@ class SpawnDef
     public bool IsSpawned => SpawnedObject;
 }
 
-public class DEV_LootSpawner : MonoBehaviour, IInteractable
+public class DEV_LootSpawner : InteractableBehaviour
 {
-    [SerializeField] private List<SpawnDef> _spawnDefs = new List<SpawnDef>();
-    private bool _isSpawning;
+    public const string SpawnOptionId = "spawn_loot";
 
-    public string InteractionPrompt => "[F] Spawn Loot";
-    public string HoldPrompt => null;
-    public string TargetName => "Loot Spawner";
-    public string Subtext => null;
-    public Color AccentColor => Color.white;
-    public InteractionMode Mode => InteractionMode.Instant;
-    public float HoldDuration => 0f;
+    [SerializeField] private List<SpawnDef> _spawnDefs = new();
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false) =>
-        isActiveAndEnabled && !_isSpawning && GameContent.IsLoaded &&
-        NetworkManager.main && NetworkManager.main.isServer;
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Loot Spawner" : _targetName;
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        if (!GameContent.IsLoaded) return "Game content is not ready.";
-        if (!NetworkManager.main || !NetworkManager.main.isServer)
-            return "Only the host can spawn test loot.";
-        return _isSpawning ? "Loot is spawning." : null;
+        bool ready = CanSpawn(out string reason);
+        options.Add(InteractionOption.Press(SpawnOptionId, "Spawn Loot", ready, reason));
     }
 
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
-        if (!CanInteract(interactor, isHold)) return;
-        CreateLootAsync().Forget(exception =>
-            AppLog.LogException(LogChannel.Network, exception, this));
-    }
+        if (!CanSpawn(out _)) return;
 
-    private async UniTask CreateLootAsync()
-    {
-        _isSpawning = true;
-        var manager = NetworkManager.main;
-        try
+        foreach (var spawnDef in _spawnDefs)
         {
-            foreach (var spawnDef in _spawnDefs)
-            {
-                if (!this || !isActiveAndEnabled || !GameContent.IsLoaded || !manager || !manager.isServer)
-                    return;
-                if (spawnDef == null || !spawnDef.IsValid || spawnDef.IsSpawned)
-                    continue;
+            if (spawnDef == null || !spawnDef.IsValid || spawnDef.IsSpawned)
+                continue;
 
-                try
-                {
-                    var loot = await LootSpawnService.SpawnAsync(spawnDef.Definition.Id,
-                        spawnDef.SpawnTransform.position, spawnDef.SpawnTransform.rotation,
-                        this.GetCancellationTokenOnDestroy());
-                    spawnDef.SpawnedObject = loot.gameObject;
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                catch (Exception exception)
-                {
-                    AppLog.LogException(LogChannel.Network, exception, this);
-                }
+            try
+            {
+                var loot = LootSpawnService.Spawn(spawnDef.Definition.Id,
+                    spawnDef.SpawnTransform.position, spawnDef.SpawnTransform.rotation);
+                spawnDef.SpawnedObject = loot.gameObject;
+            }
+            catch (Exception exception)
+            {
+                AppLog.LogException(LogChannel.Network, exception, this);
             }
         }
-        finally
+    }
+
+    private bool CanSpawn(out string disabledReason)
+    {
+        if (!isActiveAndEnabled)
         {
-            _isSpawning = false;
+            disabledReason = "Spawner disabled.";
+            return false;
         }
-    }
 
-    public void OnHoverEnter(IPlayerInteractor interactor)
-    {
-    }
+        if (!GameContent.IsLoaded)
+        {
+            disabledReason = "Game content is not ready.";
+            return false;
+        }
 
-    public void OnHoverExit(IPlayerInteractor interactor)
-    {
+        if (!NetworkManager.main || !NetworkManager.main.isServer)
+        {
+            disabledReason = "Only the host can spawn test loot.";
+            return false;
+        }
+
+        disabledReason = null;
+        return true;
     }
 }
 }

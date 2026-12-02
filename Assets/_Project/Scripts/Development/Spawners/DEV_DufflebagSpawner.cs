@@ -1,25 +1,21 @@
+using System.Collections;
+using System.Collections.Generic;
 using Project.Core.Interaction;
 using Project.Definitions.Loot;
 using Project.Loot.World;
-using System.Collections;
 using PurrNet;
 using UnityEngine;
 
 namespace Project.Development.Spawners
 {
-public class DEV_DufflebagSpawner : MonoBehaviour, IInteractable
+public class DEV_DufflebagSpawner : InteractableBehaviour
 {
+    public const string SpawnOptionId = "spawn_bag";
+
     [SerializeField] private GameObject _dufflebagPrefab;
     [SerializeField] private Transform _spawnPoint;
 
-
-    public string InteractionPrompt => "[F] Spawn Duffle Bag";
-    public string HoldPrompt { get; }
-    public string TargetName { get; }
-    public string Subtext { get; }
-    public Color AccentColor { get; }
-    public InteractionMode Mode => InteractionMode.Instant;
-    public float HoldDuration { get; }
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Duffle Bag Spawner" : _targetName;
 
     private IEnumerator Start()
     {
@@ -27,17 +23,17 @@ public class DEV_DufflebagSpawner : MonoBehaviour, IInteractable
         CreateBag();
     }
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        return NetworkManager.main && NetworkManager.main.isServer;
+        bool allowed = NetworkManager.main && NetworkManager.main.isServer;
+        options.Add(InteractionOption.Press(
+            SpawnOptionId,
+            "Spawn Duffle Bag",
+            isEnabled: allowed,
+            disabledReason: allowed ? null : "Only the host can spawn a test bag."));
     }
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
-    {
-        return "Only the host can spawn a test bag.";
-    }
-
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
         CreateBag();
     }
@@ -46,20 +42,9 @@ public class DEV_DufflebagSpawner : MonoBehaviour, IInteractable
     {
         if (!NetworkManager.main || !NetworkManager.main.isServer || !_dufflebagPrefab || !_spawnPoint)
             return;
+
         if (Instantiate(_dufflebagPrefab, _spawnPoint.position, _spawnPoint.rotation).TryGetComponent(out WorldDuffleBag bag))
-        {
             bag.Initialize(DuffleBagSnapshot.Empty);
-        }
-    }
-
-    public void OnHoverEnter(IPlayerInteractor interactor)
-    {
-
-    }
-
-    public void OnHoverExit(IPlayerInteractor interactor)
-    {
-
     }
 }
 }

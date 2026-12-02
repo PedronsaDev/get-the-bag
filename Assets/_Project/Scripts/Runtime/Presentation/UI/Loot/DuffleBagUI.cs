@@ -47,6 +47,17 @@ public class DuffleBagUI : MonoBehaviour
         LocalPlayerContext.OnLocalPlayerSpawned -= HandlePlayerSpawned;
         LocalPlayerContext.OnLocalPlayerDespawned -= HandlePlayerDespawned;
         Unbind();
+        HideIndicatorImmediate();
+    }
+
+    private void Update()
+    {
+        if (!_throwFillBar)
+            return;
+
+        _throwFillBar.fillAmount = _controller && _controller.IsChargingThrow
+            ? _controller.ThrowChargeNormalized
+            : 0f;
     }
 
     private void HandlePlayerSpawned(PlayerFacade player)
@@ -58,14 +69,18 @@ public class DuffleBagUI : MonoBehaviour
     private void HandlePlayerDespawned(PlayerFacade player)
     {
         Unbind();
+        HideIndicator();
     }
 
     private void Bind(PlayerDuffleBagController controller)
     {
         Unbind();
         _controller = controller;
-        if (!_controller) 
+        if (!_controller)
+        {
+            HideIndicator();
             return;
+        }
         
         _controller.OnBagStateChanged += RefreshDisplay;
         _controller.OnWeightChanged += HandleWeightChanged;
@@ -75,6 +90,9 @@ public class DuffleBagUI : MonoBehaviour
 
     private void Unbind()
     {
+        if (_throwFillBar)
+            _throwFillBar.fillAmount = 0f;
+
         if (!_controller) 
             return;
         
@@ -137,25 +155,67 @@ public class DuffleBagUI : MonoBehaviour
         StopAnimations();
         
         _bagRootContainer.SetActive(true);
-        _canvasGroup.blocksRaycasts = true;
-        _canvasGroup.interactable = true;
-        _fadeTween = Tween.Alpha(_canvasGroup, 1f, _fadeDuration);
+        if (_canvasGroup)
+        {
+            _canvasGroup.blocksRaycasts = true;
+            _canvasGroup.interactable = true;
+            if (_fadeDuration > 0f)
+                _fadeTween = Tween.Alpha(_canvasGroup, 1f, _fadeDuration);
+            else
+                _canvasGroup.alpha = 1f;
+        }
         _isHidden = false;
     }
 
     private void HideIndicator()
     {
+        if (_throwFillBar)
+            _throwFillBar.fillAmount = 0f;
+
         if (!_bagRootContainer || _isHidden)
             return;
         
         StopAnimations();
-        
-        _fadeTween = Tween.Alpha(_canvasGroup, 0f, _fadeDuration).OnComplete(() =>
+
+        if (_canvasGroup && _fadeDuration > 0f && isActiveAndEnabled)
+        {
+            _fadeTween = Tween.Alpha(_canvasGroup, 0f, _fadeDuration).OnComplete(() =>
+            {
+                if (_bagRootContainer) _bagRootContainer.SetActive(false);
+                if (_canvasGroup)
+                {
+                    _canvasGroup.blocksRaycasts = false;
+                    _canvasGroup.interactable = false;
+                }
+            });
+        }
+        else
         {
             _bagRootContainer.SetActive(false);
+            if (_canvasGroup)
+            {
+                _canvasGroup.alpha = 0f;
+                _canvasGroup.blocksRaycasts = false;
+                _canvasGroup.interactable = false;
+            }
+        }
+
+        _isHidden = true;
+    }
+
+    private void HideIndicatorImmediate()
+    {
+        StopAnimations();
+        if (_throwFillBar)
+            _throwFillBar.fillAmount = 0f;
+        if (_bagRootContainer)
+            _bagRootContainer.SetActive(false);
+        if (_canvasGroup)
+        {
+            _canvasGroup.alpha = 0f;
             _canvasGroup.blocksRaycasts = false;
-            _canvasGroup.interactable = false;    
-        });
+            _canvasGroup.interactable = false;
+        }
         _isHidden = true;
     }
 

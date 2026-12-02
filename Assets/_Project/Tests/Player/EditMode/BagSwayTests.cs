@@ -93,6 +93,29 @@ public class BagSwayTests
         Assert.Less(HangOffset(sway).magnitude, 0.001f);
     }
 
+    [Test]
+    public void SevereFrameHitches_StayFiniteAndBounded()
+    {
+        var sway = new BagSway();
+        var settings = BagSwaySettings.BackBag();
+
+        Simulate(sway, settings, 0f, Vector3.zero, 2);
+        Simulate(sway, settings, 0f, Vector3.forward * 5f, 4);
+
+        foreach (float hitchDt in new[] { 0.15f, 0.25f, 0.5f, 1.0f })
+        {
+            _body.transform.position += Vector3.forward * (5f * hitchDt);
+            sway.Tick(_body.transform, 0f, Hang, settings, hitchDt);
+
+            Assert.IsTrue(float.IsFinite(sway.Swing.x) && float.IsFinite(sway.Swing.y) &&
+                          float.IsFinite(sway.Swing.z) && float.IsFinite(sway.Swing.w));
+            Assert.IsTrue(float.IsFinite(sway.Bounce.y));
+            Assert.IsTrue(float.IsFinite(sway.HandOffset.x) && float.IsFinite(sway.HandOffset.y) &&
+                          float.IsFinite(sway.HandOffset.z));
+            Assert.Less(Mathf.Abs(sway.Bounce.y), 1f);
+        }
+    }
+
     private void Simulate(BagSway sway, BagSwaySettings settings, float weight, Vector3 velocity, int frames)
     {
         for (int i = 0; i < frames; i++)

@@ -62,8 +62,8 @@ public static class LootSpawnPlanner
     {
         points.Clear();
         groups.Clear();
-        points.AddRange(Object.FindObjectsByType<LootSpawnPoint>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
-        groups.AddRange(Object.FindObjectsByType<LootSpawnGroup>(FindObjectsInactive.Exclude, FindObjectsSortMode.None));
+        points.AddRange(Object.FindObjectsByType<LootSpawnPoint>(FindObjectsInactive.Exclude));
+        groups.AddRange(Object.FindObjectsByType<LootSpawnGroup>(FindObjectsInactive.Exclude));
         points.Sort((a, b) => Compare(a.transform.position, b.transform.position));
         groups.Sort((a, b) => Compare(a.transform.position, b.transform.position));
     }
