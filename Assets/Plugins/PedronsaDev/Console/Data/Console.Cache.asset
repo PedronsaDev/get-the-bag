@@ -429,19 +429,6 @@ MonoBehaviour:
       MethodName: GetTimeScale
       Parameters: []
       Flags: 24
-  - Name: hc_drag_release
-    Description: 'Forces release of any active dragging on this player. Usage: drag_release [playerId]'
-    TargetType: 0
-    Group: Combat&Health
-    HostOnly: 0
-    Aliases: []
-    SerializableMethod:
-      Type:
-        Data: 006d50726f6a6563742e506c617965722e436f6d6d616e64732e4865616c7468436f6d6d616e64732c2050726f6a6563742e506c617965722c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
-      MethodName: DragRelease
-      Parameters:
-      - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
-      Flags: 24
   - Name: help
     Description: 'Displays console help or details for a specific command. Usage: help [command_name]'
     TargetType: 0
@@ -460,7 +447,7 @@ MonoBehaviour:
       - Data: 005a53797374656d2e537472696e672c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: hp_bleedout_set
-    Description: 'Sets the remaining bleedout timer on a downed player. Usage: hp_bleedout_set <seconds> [playerId]'
+    Description: 'Sets remaining bleedout seconds on a downed player. Usage: hp_bleedout_set <seconds> [playerId]'
     TargetType: 0
     Group: Combat&Health
     HostOnly: 0
@@ -474,7 +461,7 @@ MonoBehaviour:
       - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: hp_damage
-    Description: 'Deals damage to the player (absorbed by shields first). Usage: hp_damage <amount> [playerId]'
+    Description: 'Deals damage to the player (absorbed by armor first). Usage: hp_damage <amount> [playerId]'
     TargetType: 0
     Group: Combat&Health
     HostOnly: 0
@@ -499,6 +486,19 @@ MonoBehaviour:
       MethodName: Down
       Parameters:
       - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
+      Flags: 24
+  - Name: hp_friendly_fire
+    Description: 'Gets or sets server friendly fire mode. Usage: hp_friendly_fire [true/false]'
+    TargetType: 0
+    Group: Combat&Health
+    HostOnly: 0
+    Aliases: []
+    SerializableMethod:
+      Type:
+        Data: 006d50726f6a6563742e506c617965722e436f6d6d616e64732e4865616c7468436f6d6d616e64732c2050726f6a6563742e506c617965722c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
+      MethodName: ToggleFriendlyFire
+      Parameters:
+      - Data: 005a53797374656d2e537472696e672c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: hp_god
     Description: 'Toggles invulnerability on the player. Usage: hp_god [playerId]'
@@ -528,7 +528,7 @@ MonoBehaviour:
       - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: hp_heal_full
-    Description: 'Fully heals, restores shields, and revives the player if downed or dead. Usage: hp_heal_full [playerId]'
+    Description: 'Fully restores health, armor, downs, and revives if downed/dead. Usage: hp_heal_full [playerId]'
     TargetType: 0
     Group: Combat&Health
     HostOnly: 0
@@ -567,7 +567,7 @@ MonoBehaviour:
       - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: hp_status
-    Description: 'Displays comprehensive health, shield, downed state, and bleedout timers for a player (default: local player). Usage: hp_status [playerId]'
+    Description: 'Displays Payday vitals (armor, health, downs, life state, bleedout) for a player. Usage: hp_status [playerId]'
     TargetType: 0
     Group: Combat&Health
     HostOnly: 0
@@ -632,7 +632,7 @@ MonoBehaviour:
       - Data: 005a53797374656d2e537472696e672c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: loc_noclip
-    Description: 'Toggles noclip mode. Usage: noclip [0/1] [playerId]'
+    Description: 'Toggles noclip mode (Editor, Debug build, or Host only). Usage: loc_noclip [0/1] [playerId]'
     TargetType: 0
     Group: Movement
     HostOnly: 0
@@ -899,19 +899,6 @@ MonoBehaviour:
       Parameters:
       - Data: 005b53797374656d2e426f6f6c65616e2c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 20
-  - Name: pp_add_experience
-    Description: 'Adds the specified amount of experience to the player. Usage: pp_add_experience <amount>'
-    TargetType: 0
-    Group: PlayerProfile
-    HostOnly: 0
-    Aliases: []
-    SerializableMethod:
-      Type:
-        Data: 007450726f6a6563742e506c617965722e436f6d6d616e64732e506c6179657250726f66696c65436f6d6d616e64732c2050726f6a6563742e506c617965722c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
-      MethodName: AddExperience
-      Parameters:
-      - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
-      Flags: 24
   - Name: pp_add_scrip
     Description: 'Adds the specified amount of scrip to the player. Usage: pp_add_scrip <amount>'
     TargetType: 0
@@ -937,19 +924,6 @@ MonoBehaviour:
       MethodName: ChangePlayerName
       Parameters:
       - Data: 005a53797374656d2e537472696e672c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
-      Flags: 24
-  - Name: pp_set_level
-    Description: 'Sets the player''s level to the specified value. Usage: pp_set_level <level>'
-    TargetType: 0
-    Group: PlayerProfile
-    HostOnly: 0
-    Aliases: []
-    SerializableMethod:
-      Type:
-        Data: 007450726f6a6563742e506c617965722e436f6d6d616e64732e506c6179657250726f66696c65436f6d6d616e64732c2050726f6a6563742e506c617965722c2056657273696f6e3d302e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d6e756c6cy
-      MethodName: SetLevel
-      Parameters:
-      - Data: 005953797374656d2e496e7433322c206d73636f726c69622c2056657273696f6e3d342e302e302e302c2043756c747572653d6e65757472616c2c205075626c69634b6579546f6b656e3d62373761356335363139333465303839y
       Flags: 24
   - Name: quit
     Description: Quits the application

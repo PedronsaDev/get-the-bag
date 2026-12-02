@@ -10,6 +10,9 @@ namespace Project.Logging
 
         private static LogSettings _instance;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _instance = null;
+
         public static LogSettings Instance
         {
             get
