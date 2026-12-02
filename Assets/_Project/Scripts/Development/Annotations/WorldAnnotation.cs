@@ -83,6 +83,8 @@ namespace Project.Development.Annotations
         };
 
 #if UNITY_EDITOR
+        private static GUIStyle _gizmoLabelStyle;
+
         private void OnDrawGizmos()
         {
             if (!Camera.current) return;
@@ -94,12 +96,12 @@ namespace Project.Development.Annotations
 
             Gizmos.color = color;
 
-            GUIStyle labelStyle = new GUIStyle(EditorStyles.boldLabel)
+            _gizmoLabelStyle ??= new GUIStyle(EditorStyles.boldLabel)
             {
-                fontSize = Mathf.Clamp(Mathf.RoundToInt(13 - (dist * 0.3f)), 9, 13),
-                normal = { textColor = color },
                 alignment = TextAnchor.MiddleCenter
             };
+            _gizmoLabelStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(13 - (dist * 0.3f)), 9, 13);
+            _gizmoLabelStyle.normal.textColor = color;
 
             string labelText;
             
@@ -115,10 +117,8 @@ namespace Project.Development.Annotations
                     ? $"{_title}" 
                     : $"{_title}\n{_description}";
             }
-            
-            
 
-            Handles.Label(transform.position + Vector3.up * 0.35f, labelText, labelStyle);
+            Handles.Label(transform.position + Vector3.up * 0.35f, labelText, _gizmoLabelStyle);
         }
 #endif
     }

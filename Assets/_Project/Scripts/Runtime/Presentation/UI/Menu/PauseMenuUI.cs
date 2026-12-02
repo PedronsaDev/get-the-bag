@@ -3,6 +3,7 @@ using Project.Core.UI;
 using Project.Logging;
 using Project.Networking.Bootstrapping;
 using Project.Player;
+using Project.Player.Profile;
 using PurrNet;
 using UnityEngine;
 using UnityEngine.Events;
@@ -26,7 +27,6 @@ public class PauseMenuUI : InputBlockerUI
     [SerializeField, Min(0.1f)] private float _partyRefreshInterval = 0.5f;
 
     private float _nextPartyRefresh;
-    private bool _openRequested;
 
     private void Awake()
     {
@@ -57,19 +57,11 @@ public class PauseMenuUI : InputBlockerUI
         base.OnDisable();
     }
 
-    // The input provider raises Cancel and then closes the top blocker in the same frame, so opening here would
-    // be undone at once. Decide now, while any other open window is still on the stack, and open in LateUpdate.
+    // LocalPlayerInputProvider closes any cancelable blocker before raising OnCancel, so opening here is immediate.
     private void HandleCancel()
     {
-        if (!IsOpen && !UIBlockerSystem.HasActiveBlocker) _openRequested = true;
-    }
-
-    private void LateUpdate()
-    {
-        if (!_openRequested) return;
-
-        _openRequested = false;
-        Open();
+        if (!IsOpen && !UIBlockerSystem.HasActiveBlocker)
+            Open();
     }
 
     public override void Open()
@@ -103,7 +95,7 @@ public class PauseMenuUI : InputBlockerUI
         for (int i = 0; i < players.Count && filled < _partySlots.Length; i++)
         {
             var player = players[i];
-            if (!player || !player.TryGetComponent(out PlayerPublicProfile profile)) continue;
+            if (!player || !player.TryGetComponent(out PlayerProfile profile)) continue;
 
             string label = player.PlayerID == LocalPlayer ? $"{profile.DisplayName} (You)" : profile.DisplayName;
             Texture2D avatar = steam ? steam.GetAvatar(profile.SteamId) : null;

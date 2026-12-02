@@ -9,10 +9,16 @@ namespace Project.UI.Player
 public class PlayerOverheadUI : NetworkBehaviour
 {
     [Header("References")]
-    [SerializeField] private RuntimePlayerProfile _playerProfile;
+    [SerializeField] private PlayerProfile _playerProfile;
     [SerializeField] private Canvas _worldCanvas;
     [SerializeField] private TMP_Text _nameText;
-    
+
+    private void Awake()
+    {
+        if (!_playerProfile)
+            _playerProfile = GetComponentInParent<PlayerProfile>();
+    }
+
     protected override void OnSpawned()
     {
         base.OnSpawned();
@@ -24,49 +30,40 @@ public class PlayerOverheadUI : NetworkBehaviour
         }
 
         gameObject.SetActive(true);
-        _playerProfile.OnNameChanged += HandlePlayerNameChanged;
-        _playerProfile.OnExperienceChanged += HandlePlayerExperienceChanged;
-        _playerProfile.OnLevelChanged += HandlePlayerLevelChanged;
 
-        if (_worldCanvas && CameraRig.Instance)
-        {
+        if (_worldCanvas && CameraRig.Instance && CameraRig.Instance.Camera)
             _worldCanvas.worldCamera = CameraRig.Instance.Camera;
-        }
 
-        if (!string.IsNullOrEmpty(_playerProfile.Name))
-        {
-            HandlePlayerNameChanged(_playerProfile.Name);
-        }
+        if (!_playerProfile)
+            _playerProfile = GetComponentInParent<PlayerProfile>();
+
+        if (!_playerProfile)
+            return;
+
+        _playerProfile.OnDisplayNameChanged += HandlePlayerNameChanged;
+        HandlePlayerNameChanged(_playerProfile.DisplayName);
     }
 
     protected override void OnDespawned()
     {
-        base.OnDespawned();
+        if (_playerProfile)
+            _playerProfile.OnDisplayNameChanged -= HandlePlayerNameChanged;
 
-        if (!isOwner && _playerProfile)
-        {
-            _playerProfile.OnNameChanged -= HandlePlayerNameChanged;
-            _playerProfile.OnExperienceChanged -= HandlePlayerExperienceChanged;
-            _playerProfile.OnLevelChanged -= HandlePlayerLevelChanged;
-        }
+        base.OnDespawned();
+    }
+
+    protected override void OnDestroy()
+    {
+        if (_playerProfile)
+            _playerProfile.OnDisplayNameChanged -= HandlePlayerNameChanged;
+
+        base.OnDestroy();
     }
 
     public void HandlePlayerNameChanged(string newName)
     {
         if (_nameText)
-        {
             _nameText.text = newName;
-        }
-    }
-    
-    private void HandlePlayerLevelChanged(int newLevel)
-    {
-        
-    }
-    
-    private void HandlePlayerExperienceChanged(int newExperience, int delta)
-    {
-        
     }
 }
 }

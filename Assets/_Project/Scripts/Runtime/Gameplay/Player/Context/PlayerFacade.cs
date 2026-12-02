@@ -1,8 +1,8 @@
-using Project.Combat.Health;
 using Project.Core.Input;
 using Project.Core.Player;
 using Project.Player.Combat;
 using Project.Player.Detection;
+using Project.Player.Health;
 using Project.Player.Input;
 using Project.Player.Interaction;
 using Project.Player.Locomotion;
@@ -21,21 +21,19 @@ public class PlayerFacade : NetworkBehaviour
     [SerializeField] private LocomotionController _locomotionController;
     [SerializeField] private PlayerInteractor _interactor;
     [SerializeField] private PlayerTargetDetector _targetDetector;
-    [SerializeField] private PlayerDownedState _downedState;
-    [SerializeField] private HealthComponent _healthComponent;
-    [SerializeField] private RuntimePlayerProfile _profile;
+    [SerializeField] private PlayerHealthSystem _health;
+    [SerializeField] private PlayerProfile _profile;
     [SerializeField] private PlayerDuffleBagController _duffleBagController;
     [SerializeField] private PlayerWeaponController _weaponController;
     [SerializeField] private int _remotePlayerLayerIndex;
-    
+
     public LocomotionController LocomotionController => _locomotionController;
-    public PlayerDownedState DownedState => _downedState;
-    public HealthComponent HealthComponent => _healthComponent;
+    public PlayerHealthSystem Health => _health;
     public IPlayerInputProvider InputProvider => _activeInputProvider;
     public LocalPlayerInputProvider LocalInputProvider => _inputProvider;
     public PlayerInteractor Interactor => _interactor;
     public PlayerTargetDetector TargetDetector => _targetDetector;
-    public RuntimePlayerProfile Profile => _profile;
+    public PlayerProfile Profile => _profile;
     public PlayerDuffleBagController DuffleBagController => _duffleBagController;
     public PlayerWeaponController WeaponController => _weaponController;
     public LocomotionState LocomotionState => _locomotionController ? _locomotionController.State : default;
@@ -74,40 +72,38 @@ public class PlayerFacade : NetworkBehaviour
 
         if (!_locomotionController)
             _locomotionController = GetComponent<LocomotionController>() ?? GetComponentInChildren<LocomotionController>();
-        if (!_downedState)
-            _downedState = GetComponent<PlayerDownedState>() ?? GetComponentInChildren<PlayerDownedState>();
-        if (!_healthComponent)
-            _healthComponent = GetComponent<HealthComponent>() ?? GetComponentInChildren<HealthComponent>(true) ?? GetComponentInParent<HealthComponent>(true);
+        if (!_health)
+            _health = GetComponent<PlayerHealthSystem>() ?? GetComponentInChildren<PlayerHealthSystem>(true) ?? GetComponentInParent<PlayerHealthSystem>(true);
         if (!_interactor)
             _interactor = GetComponent<PlayerInteractor>() ?? GetComponentInChildren<PlayerInteractor>();
         if (!_targetDetector)
             _targetDetector = GetComponent<PlayerTargetDetector>() ?? GetComponentInChildren<PlayerTargetDetector>();
         if (!_profile)
-            _profile = GetComponent<RuntimePlayerProfile>() ?? GetComponentInChildren<RuntimePlayerProfile>();
-        if (!_duffleBagController) 
+            _profile = GetComponent<PlayerProfile>() ?? GetComponentInChildren<PlayerProfile>();
+        if (!_duffleBagController)
             _duffleBagController = GetComponent<PlayerDuffleBagController>();
-        if (!_weaponController) 
+        if (!_weaponController)
             _weaponController = GetComponent<PlayerWeaponController>() ?? GetComponentInChildren<PlayerWeaponController>();
     }
 
     protected override void OnSpawned()
     {
         enabled = isOwner;
-        
+
         if (!isOwner)
         {
-            gameObject.layer = _remotePlayerLayerIndex;
+            ApplyRemotePlayerLayers();
             return;
         }
-        
+
         LocalPlayerContext.RegisterLocalPlayer(this);
     }
-    
+
     protected override void OnDespawned()
     {
         if (!isOwner)
             return;
-        
+
         LocalPlayerContext.UnregisterLocalPlayer(this);
     }
 
@@ -117,6 +113,27 @@ public class PlayerFacade : NetworkBehaviour
             return;
 
         CurrentInput = _activeInputProvider?.GetCurrentInput() ?? PlayerInputData.Empty;
+    }
+
+    // Moves the root AND the Character body collider (plus any PlayerSelf child colliders) to PlayerOthers
+    // so remote players are hit by weapon hitscans when friendly fire is enabled, without touching Interactable/Viewmodel layers.
+    private void ApplyRemotePlayerLayers()
+    {
+        int selfLayer = LayerMask.NameToLayer("PlayerSelf");
+        gameObject.layer = _remotePlayerLayerIndex;
+
+        if (_locomotionController)
+            _locomotionController.gameObject.layer = _remotePlayerLayerIndex;
+
+        if (selfLayer < 0)
+            return;
+
+        var colliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            if (colliders[i] && colliders[i].gameObject.layer == selfLayer)
+                colliders[i].gameObject.layer = _remotePlayerLayerIndex;
+        }
     }
 }
 }

@@ -15,6 +15,8 @@ namespace Project.Player.Detection
         [SerializeField] private FPSCameraController _cameraController;
 
         [Header("Detection Settings")]
+        [Tooltip("When false, skips per-frame physics scans until a HUD listener subscribes to OnTargetChanged.")]
+        [SerializeField] private bool _alwaysScan;
         [SerializeField] private float _detectionRange = 80f;
         [Range(1f, 25f)] [SerializeField] private float _crosshairAngle = 8f;
         [SerializeField] private float _assistRadius = 1.5f;
@@ -55,6 +57,12 @@ namespace Project.Player.Detection
         {
             if (!isOwner)
                 return;
+
+            if (OnTargetChanged == null && !_alwaysScan)
+            {
+                _currentTarget = null;
+                return;
+            }
 
             if (UIBlockerSystem.IsActionsBlocked)
             {

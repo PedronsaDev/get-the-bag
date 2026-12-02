@@ -35,7 +35,7 @@ public sealed class PlayerHUDBinder : MonoBehaviour
     {
         _player = player;
         if (_ammoUI) _ammoUI.Bind(player ? player.WeaponController : null);
-        if (_healthUI) _healthUI.Bind(player ? player.HealthComponent : null);
+        if (_healthUI) _healthUI.Bind(player ? player.Health : null);
     }
 
     private void HandleDespawned(PlayerFacade player)

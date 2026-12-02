@@ -5,19 +5,22 @@ namespace Project.UI.Core
 {
 public class BillboardUI : MonoBehaviour
 {
-    private Transform _mainCameraTransform;
+    private Transform _cameraTransform;
 
-    void Start()
+    private void LateUpdate()
     {
-        _mainCameraTransform = CameraRig.Instance.Camera.transform;
-    }
-
-    void LateUpdate()
-    {
-        if (_mainCameraTransform)
+        if (!_cameraTransform)
         {
-            transform.rotation = _mainCameraTransform.rotation;
+            var cam = CameraRig.Instance && CameraRig.Instance.Camera
+                ? CameraRig.Instance.Camera
+                : Camera.main;
+            if (!cam)
+                return;
+
+            _cameraTransform = cam.transform;
         }
+
+        transform.rotation = _cameraTransform.rotation;
     }
 }
 }

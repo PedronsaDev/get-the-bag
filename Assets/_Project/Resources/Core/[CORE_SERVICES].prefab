@@ -9,11 +9,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1241890608999547174}
-  - component: {fileID: 371702484593853140}
-  - component: {fileID: 4473733016040226384}
-  - component: {fileID: 7184319732885117908}
+  - component: {fileID: 6064064024310907002}
   m_Layer: 0
-  m_Name: Combat Token Director
+  m_Name: Raid Threat Director
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -34,7 +32,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 7396993626808674054}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &371702484593853140
+--- !u!114 &6064064024310907002
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -43,9 +41,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 229936881150632237}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d3f503c7b12d35c478e6706c998b1125, type: 3}
+  m_Script: {fileID: 11500000, guid: c3734fdb42c0cba46a6259294842c5f3, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Project.AI::Project.AI.Combat.CombatTokenDirector
+  m_EditorClassIdentifier: Project.AI::Project.AI.Threat.RaidThreatDirector
   _networkRules: {fileID: 0}
   _visitiblityRules: {fileID: 0}
   _isSetup: 0
@@ -57,57 +55,11 @@ MonoBehaviour:
   _parent: {fileID: 0}
   _invertedPathToNearestParent: 
   _directChildren: []
-  _baseRangedTokens: 3
-  _tokensPerAdditionalPlayer: 1
-  _tokenLeaseTimeout: 4.5
---- !u!114 &4473733016040226384
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 229936881150632237}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7b1c61a9e4dab09468dac382310e945e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.AI::Project.AI.Alarm.AlarmDirector
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
+  _waveConfig: {fileID: 11400000, guid: b3c244882598ce74790123da439d7eaa, type: 2}
   _bodyFoundRaisesAlarm: 1
---- !u!114 &7184319732885117908
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 229936881150632237}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 35afb277948430b4b84929ef984a06ec, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.AI::Project.AI.Waves.AssaultDirector
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
-  _config: {fileID: 11400000, guid: b3c244882598ce74790123da439d7eaa, type: 2}
+  _baseSimultaneousShooters: 3
+  _shootersPerExtraPlayer: 1
+  _attackSlotLeaseSeconds: 4.5
 --- !u!1 &1335331198559910220
 GameObject:
   m_ObjectHideFlags: 0
@@ -154,10 +106,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Project.Persistence::Project.Persistence.DataPersistenceManager
   _disableDataPersistence: 0
   _initializeDataIfNull: 1
-  _overrideSelectedProfileId: 1
-  _testSelectedProfileId: dev
   _fileName: game.sav
-  _useEncryption: 0
 --- !u!1 &2680625964532727307
 GameObject:
   m_ObjectHideFlags: 0
@@ -290,8 +239,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4f7a2db42a88cf14b8f7b8937bd620fd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.Player::Project.Player.Profile.PlayerProfileManager
-  _events: {fileID: 11400000, guid: 6c740ce651dc2404cbe0f5a1c401c293, type: 2}
-  _settings: {fileID: 11400000, guid: 750e5617d23d89140bf0d1abefc39f1d, type: 2}
+  _maxScrip: 999999
 --- !u!1 &5170385810648039765
 GameObject:
   m_ObjectHideFlags: 0
@@ -347,7 +295,7 @@ MonoBehaviour:
   _dontDestroyOnLoad: 0
   _transport: {fileID: 894655629530243170}
   _networkPrefabs: {fileID: 11400000, guid: 4609389d10e05a547aec4378b06931d8, type: 2}
-  _addressableNetworkPrefabs: {fileID: 11400000, guid: fa4fa32020373bc48b1c1b064af20c0a, type: 2}
+  _addressableNetworkPrefabs: {fileID: 0}
   _networkAssets: {fileID: 11400000, guid: f81f647505c22ad48b3af6dd09dc5ff8, type: 2}
   _networkRules: {fileID: 11400000, guid: d8799083b96579a42b8b2d03e4ceae98, type: 2}
   _visibilityRules: {fileID: 11400000, guid: 8f014a5bd8dc68646a2a3c0b18c5bbd8, type: 2}
@@ -531,7 +479,6 @@ Transform:
   - {fileID: 6018746728624395028}
   - {fileID: 1241890608999547174}
   - {fileID: 2041296756967419704}
-  - {fileID: 9084203561306236245}
   - {fileID: 100182267414084875}
   - {fileID: 576527775016969080}
   - {fileID: 5823687491198448960}
@@ -649,50 +596,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 7396993626808674054}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &7872412983861953945
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 9084203561306236245}
-  - component: {fileID: 3224119597442218162}
-  m_Layer: 0
-  m_Name: Cover Registry
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &9084203561306236245
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7872412983861953945}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 7396993626808674054}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &3224119597442218162
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7872412983861953945}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c62d5cc5391c42c59e72bc096a013747, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.AI::Project.AI.Cover.CoverRegistry
 --- !u!1 &8926190497105568885
 GameObject:
   m_ObjectHideFlags: 0

@@ -13,6 +13,14 @@ public static class LocalPlayerContext
     public static event Action<PlayerFacade> OnLocalPlayerSpawned;
     public static event Action<PlayerFacade> OnLocalPlayerDespawned;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        Player = null;
+        OnLocalPlayerSpawned = null;
+        OnLocalPlayerDespawned = null;
+    }
+
     public static void RegisterLocalPlayer(PlayerFacade player)
     {
         Player = player;
