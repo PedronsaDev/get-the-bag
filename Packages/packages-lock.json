@@ -59,7 +59,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.ai.navigation": {
-      "version": "2.0.16",
+      "version": "2.0.17",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -158,7 +158,7 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.pipeline": {
-      "version": "1.0.0",
+      "version": "1.0.1",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -296,17 +296,6 @@
         "com.unity.ugui": "2.0.0"
       }
     },
-    "com.unity.timeline": {
-      "version": "6.6.0",
-      "depth": 0,
-      "source": "builtin",
-      "dependencies": {
-        "com.unity.modules.director": "1.0.0",
-        "com.unity.modules.animation": "1.0.0",
-        "com.unity.modules.audio": "1.0.0",
-        "com.unity.modules.particlesystem": "1.0.0"
-      }
-    },
     "com.unity.toolchain.linux-x86_64-linux": {
       "version": "1.1.1",
       "depth": 0,
@@ -338,7 +327,7 @@
         "com.unity.collections": "2.6.2",
         "com.unity.mathematics": "1.3.2"
       },
-      "hash": "ac449b34c66371911d438db56f8b1bd2a1ecd169"
+      "hash": "ed1a548885e4f7fd6777c79ba04e5dae340aa151"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
