@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Project.Core.Persistence;
@@ -21,9 +22,7 @@ public class DataPersistenceManager : MonoBehaviour
         get
         {
             if (_isQuitting)
-            {
                 return null;
-            }
 
             if (!_instance)
             {
@@ -31,9 +30,7 @@ public class DataPersistenceManager : MonoBehaviour
                 if (!_instance)
                 {
                     if (!Application.isPlaying)
-                    {
                         return null;
-                    }
 
                     var go = new GameObject("[DataPersistenceManager]");
                     _instance = go.AddComponent<DataPersistenceManager>();
@@ -43,25 +40,21 @@ public class DataPersistenceManager : MonoBehaviour
 
             return _instance;
         }
-        private set => _instance = value;
     }
 
-    [Header("Debugging")] 
+    [Header("Debugging")]
     [SerializeField] private bool _disableDataPersistence;
     [SerializeField] private bool _initializeDataIfNull = true;
-    [SerializeField] private bool _overrideSelectedProfileId;
-    [SerializeField] private string _testSelectedProfileId = "dev";
 
-    [Header("File Storage Config")] 
+    [Header("File Storage Config")]
     [SerializeField] private string _fileName = "game.sav";
-    [SerializeField] private bool _useEncryption;
 
-    private readonly SemaphoreSlim _saveSemaphore = new(1, 1);
     private readonly HashSet<IDataPersistence> _persistenceObjects = new();
+    private CancellationTokenSource _quitCts;
 
     private GameData _gameData;
     private FileDataHandler _dataHandler;
-    private string _selectedProfileId = "";
+    private long _nextSaveVersion;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -79,74 +72,37 @@ public class DataPersistenceManager : MonoBehaviour
         }
 
         _instance = this;
+        _quitCts = new CancellationTokenSource();
 
         Application.quitting -= HandleApplicationQuitting;
         Application.quitting += HandleApplicationQuitting;
 
         if (_disableDataPersistence)
-        {
-            AppLog.LogWarning(LogChannel.Persistence, "Data Persistence is currently disabled!");
-        }
+            AppLog.LogWarning(LogChannel.Persistence, "Data Persistence is currently disabled!", this);
 
-        _dataHandler = new FileDataHandler(Application.persistentDataPath + "/saves", _fileName, _useEncryption);
-        InitializeSelectedProfileId();
+        _dataHandler = new FileDataHandler(Path.Combine(Application.persistentDataPath, "saves"), _fileName);
     }
 
     // Registered objects receive the data as soon as it loads; ones that register later get it in Register.
     private void Start()
     {
-        if (_instance == this) LoadGame();
+        if (_instance == this)
+            LoadGame();
     }
 
     public void Register(IDataPersistence persistenceObj)
     {
-        if (persistenceObj == null) return;
+        if (persistenceObj == null)
+            return;
 
-        if (_persistenceObjects.Add(persistenceObj))
-        {
-            if (_gameData != null)
-            {
-                persistenceObj.LoadData(_gameData);
-            }
-        }
+        if (_persistenceObjects.Add(persistenceObj) && _gameData != null)
+            persistenceObj.LoadData(_gameData);
     }
 
     public void Unregister(IDataPersistence persistenceObj)
     {
         if (persistenceObj != null)
-        {
             _persistenceObjects.Remove(persistenceObj);
-        }
-    }
-
-    public void ChangeSelectedProfileId(string newProfileId)
-    {
-        _selectedProfileId = newProfileId;
-        LoadGame();
-    }
-
-    public void DeleteProfileData(string profileId)
-    {
-        _dataHandler.Delete(profileId);
-        InitializeSelectedProfileId();
-        LoadGame();
-    }
-
-    private void InitializeSelectedProfileId()
-    {
-        _selectedProfileId = _dataHandler.GetMostRecentlyUpdatedProfileId();
-
-        if (string.IsNullOrEmpty(_selectedProfileId))
-        {
-            _selectedProfileId = "default";
-        }
-
-        if (_overrideSelectedProfileId)
-        {
-            _selectedProfileId = _testSelectedProfileId;
-            AppLog.LogWarning(LogChannel.Persistence,
-                $"Overrode selected profile id with test id: {_testSelectedProfileId}");
-        }
     }
 
     public void NewGame()
@@ -157,29 +113,24 @@ public class DataPersistenceManager : MonoBehaviour
     public void LoadGame()
     {
         if (_disableDataPersistence)
-        {
             return;
-        }
 
-        _gameData = _dataHandler.Load(_selectedProfileId);
+        _gameData = _dataHandler.Load();
 
         if (_gameData == null && _initializeDataIfNull)
-        {
             NewGame();
-        }
 
         if (_gameData == null)
         {
-            AppLog.LogWarning(LogChannel.Persistence, "[DataPersistenceManager] No data found. Start a new game before data can be loaded.");
+            AppLog.LogWarning(LogChannel.Persistence,
+                "[DataPersistenceManager] No save data found. Initialize data before loading.", this);
             return;
         }
 
         foreach (var persistenceObj in _persistenceObjects)
-        {
             persistenceObj.LoadData(_gameData);
-        }
-        
-        AppLog.Log(LogChannel.Persistence, $"Loaded profile '{_selectedProfileId}' successfully.");
+
+        AppLog.Log(LogChannel.Persistence, $"Loaded save file '{_fileName}' successfully.", this);
     }
 
     public void SaveGame()
@@ -189,33 +140,19 @@ public class DataPersistenceManager : MonoBehaviour
 
     public async UniTask SaveGameAsync(CancellationToken cancellationToken = default)
     {
-        if (_disableDataPersistence)
-        {
+        if (_disableDataPersistence || _isQuitting)
             return;
-        }
 
-        if (_gameData == null)
-        {
-            AppLog.LogWarning(LogChannel.Persistence, "[DataPersistenceManager] No data to save. Initialize data before saving.");
+        if (!TryCaptureSaveSnapshot(out string json, out long version))
             return;
-        }
 
-        await _saveSemaphore.WaitAsync(cancellationToken);
-        try
-        {
-            foreach (var persistenceObj in _persistenceObjects)
-            {
-                persistenceObj.SaveData(_gameData);
-            }
+        using var linkedCts = _quitCts != null
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _quitCts.Token)
+            : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-            _gameData.LastUpdated = DateTime.UtcNow.ToBinary();
-            await _dataHandler.SaveAsync(_gameData, _selectedProfileId, cancellationToken);
-            AppLog.Log(LogChannel.Persistence, $"Saved profile '{_selectedProfileId}' successfully.", this);
-        }
-        finally
-        {
-            _saveSemaphore.Release();
-        }
+        bool saved = await _dataHandler.SaveSerializedAsync(json, version, linkedCts.Token);
+        if (saved)
+            AppLog.Log(LogChannel.Persistence, $"Saved '{_fileName}' successfully.", this);
     }
 
     private static void HandleApplicationQuitting()
@@ -226,47 +163,70 @@ public class DataPersistenceManager : MonoBehaviour
     private void OnApplicationQuit()
     {
         _isQuitting = true;
+        CancelPendingAsyncSaves();
         SaveGameBlocking();
     }
 
     private void OnDestroy()
     {
         Application.quitting -= HandleApplicationQuitting;
+        CancelPendingAsyncSaves();
+        _quitCts?.Dispose();
+        _quitCts = null;
+
         if (_instance == this)
-        {
             _instance = null;
+    }
+
+    public bool HasGameData() => _gameData != null;
+
+    public GameData GetCurrentGameData() => _gameData;
+
+    private bool TryCaptureSaveSnapshot(out string json, out long version)
+    {
+        json = null;
+        version = 0;
+
+        if (_gameData == null)
+        {
+            AppLog.LogWarning(LogChannel.Persistence,
+                "[DataPersistenceManager] No data to save. Initialize data before saving.", this);
+            return false;
         }
-    }
 
-    public bool HasGameData()
-    {
-        return _gameData != null;
-    }
+        foreach (var persistenceObj in _persistenceObjects)
+            persistenceObj.SaveData(_gameData);
 
-    public GameData GetCurrentGameData()
-    {
-        return _gameData;
-    }
-
-    public Dictionary<string, GameData> GetAllProfilesGameData()
-    {
-        return _dataHandler.LoadAllProfiles();
+        _gameData.LastUpdated = DateTime.UtcNow.ToBinary();
+        json = FileDataHandler.Serialize(_gameData);
+        version = Interlocked.Increment(ref _nextSaveVersion);
+        return true;
     }
 
     private void SaveGameBlocking()
     {
-        if (_disableDataPersistence || _gameData == null)
-        {
+        if (_disableDataPersistence || _dataHandler == null)
             return;
-        }
 
-        foreach (var persistenceObj in _persistenceObjects)
+        if (!TryCaptureSaveSnapshot(out string json, out long version))
+            return;
+
+        _dataHandler.SaveSerialized(json, version);
+    }
+
+    private void CancelPendingAsyncSaves()
+    {
+        if (_quitCts == null || _quitCts.IsCancellationRequested)
+            return;
+
+        try
         {
-            persistenceObj.SaveData(_gameData);
+            _quitCts.Cancel();
         }
-
-        _gameData.LastUpdated = DateTime.UtcNow.ToBinary();
-        _dataHandler.Save(_gameData, _selectedProfileId);
+        catch (ObjectDisposedException)
+        {
+            // Already disposed during shutdown.
+        }
     }
 }
 }

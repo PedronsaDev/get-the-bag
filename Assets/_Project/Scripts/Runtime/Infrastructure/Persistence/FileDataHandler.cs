@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Project.Core.Persistence;
@@ -12,326 +10,242 @@ namespace Project.Persistence
 {
 public class FileDataHandler
 {
-    private readonly string _dataDirPath;
-    private readonly string _dataFileName;
-    private readonly bool _useEncryption;
-    private readonly string _encryptionCodeWord = "word";
-    private readonly string _backupExtension = ".bak";
+    private const string BackupExtension = ".bak";
+    private const string TempExtension = ".tmp";
 
-    public FileDataHandler(string dataDirPath, string dataFileName, bool useEncryption)
+    private readonly string _dataDirPath;
+    private readonly string _fullPath;
+    private readonly string _backupPath;
+    private readonly object _ioLock = new();
+
+    private long _lastWrittenVersion;
+
+    public string SaveFilePath => _fullPath;
+    public string BackupFilePath => _backupPath;
+
+    public FileDataHandler(string dataDirPath, string dataFileName)
     {
         _dataDirPath = dataDirPath;
-        _dataFileName = dataFileName;
-        _useEncryption = useEncryption;
+        _fullPath = Path.Combine(dataDirPath, dataFileName);
+        _backupPath = _fullPath + BackupExtension;
     }
 
-    public GameData Load(string profileId, bool allowRestoreFromBackup = true)
+    public static string Serialize(GameData data)
     {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return null;
-        }
+        if (data == null)
+            throw new ArgumentNullException(nameof(data));
 
-        string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-        GameData loadedData = null;
-        if (File.Exists(fullPath))
+        return JsonUtility.ToJson(data, true);
+    }
+
+    public GameData Load(bool allowRestoreFromBackup = true)
+    {
+        lock (_ioLock)
         {
-            try
+            if (File.Exists(_fullPath))
             {
-                string dataToLoad = File.ReadAllText(fullPath);
-                if (_useEncryption)
+                if (TryReadAndDeserialize(_fullPath, out GameData loadedData, out Exception error))
+                    return loadedData;
+
+                if (!allowRestoreFromBackup)
                 {
-                    dataToLoad = EncryptDecrypt(dataToLoad);
+                    AppLog.LogError(LogChannel.Persistence,
+                        $"[FileDataHandler] Error loading save file '{_fullPath}' (backup restore disabled): {error?.Message}");
+                    return null;
                 }
 
-                loadedData = JsonUtility.FromJson<GameData>(dataToLoad);
+                AppLog.LogWarning(LogChannel.Persistence,
+                    $"[FileDataHandler] Save file '{_fullPath}' is unreadable ({error?.Message}). Attempting backup restore.");
+                return TryRestoreFromBackup();
             }
-            catch (Exception e)
+
+            if (allowRestoreFromBackup && File.Exists(_backupPath))
             {
-                if (allowRestoreFromBackup)
+                AppLog.LogWarning(LogChannel.Persistence,
+                    $"[FileDataHandler] Primary save file '{_fullPath}' missing. Attempting backup restore.");
+                return TryRestoreFromBackup();
+            }
+
+            return null;
+        }
+    }
+
+    public bool Save(GameData data, long version = 0)
+    {
+        if (data == null)
+        {
+            AppLog.LogWarning(LogChannel.Persistence, "[FileDataHandler] Tried to save null GameData.");
+            return false;
+        }
+
+        return SaveSerialized(Serialize(data), version);
+    }
+
+    public UniTask<bool> SaveAsync(GameData data, long version = 0, CancellationToken cancellationToken = default)
+    {
+        if (data == null)
+        {
+            AppLog.LogWarning(LogChannel.Persistence, "[FileDataHandler] Tried to save null GameData.");
+            return UniTask.FromResult(false);
+        }
+
+        string json = Serialize(data);
+        return SaveSerializedAsync(json, version, cancellationToken);
+    }
+
+    public UniTask<bool> SaveSerializedAsync(string json, long version = 0, CancellationToken cancellationToken = default)
+    {
+        return UniTask.RunOnThreadPool(() => SaveSerialized(json, version), cancellationToken: cancellationToken);
+    }
+
+    public bool SaveSerialized(string json, long version = 0)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            AppLog.LogWarning(LogChannel.Persistence, "[FileDataHandler] Tried to save empty serialized data.");
+            return false;
+        }
+
+        lock (_ioLock)
+        {
+            if (version > 0 && version < _lastWrittenVersion)
+                return false;
+
+            string tempPath = _fullPath + TempExtension;
+            string backupTempPath = _backupPath + TempExtension;
+
+            try
+            {
+                Directory.CreateDirectory(_dataDirPath);
+                File.WriteAllText(tempPath, json);
+
+                // Verify the freshly written temp file directly; never roll back during save verification.
+                if (!TryReadAndDeserialize(tempPath, out _, out Exception verifyError))
                 {
-                    AppLog.LogWarning(LogChannel.Persistence,
-                        $"[FileDataHandler] Failed to load data file. Attempting rollback.\n{e}");
-                    bool rollbackSuccess = AttemptRollback(fullPath);
-                    if (rollbackSuccess)
-                    {
-                        loadedData = Load(profileId, false);
-                    }
+                    throw new IOException(
+                        $"Temp save file failed verification before commit: {verifyError?.Message}", verifyError);
+                }
+
+                if (File.Exists(_fullPath))
+                {
+                    File.Replace(tempPath, _fullPath, _backupPath, ignoreMetadataErrors: true);
                 }
                 else
                 {
-                    AppLog.LogError(LogChannel.Persistence,
-                        $"[FileDataHandler] Error loading file at path: {fullPath} and backup restore failed.\n{e}");
-                }
-            }
-        }
-
-        return loadedData;
-    }
-
-    public async UniTask<GameData> LoadAsync(string profileId, bool allowRestoreFromBackup = true,
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return null;
-        }
-
-        string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-        GameData loadedData = null;
-        if (File.Exists(fullPath))
-        {
-            try
-            {
-                string dataToLoad = await File.ReadAllTextAsync(fullPath, cancellationToken);
-                if (_useEncryption)
-                {
-                    dataToLoad = EncryptDecrypt(dataToLoad);
+                    File.Move(tempPath, _fullPath);
                 }
 
-                loadedData = JsonUtility.FromJson<GameData>(dataToLoad);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
+                // Refresh backup atomically so it matches the latest verified save.
+                File.Copy(_fullPath, backupTempPath, overwrite: true);
+                MoveOrReplace(backupTempPath, _backupPath);
+
+                if (version > _lastWrittenVersion)
+                    _lastWrittenVersion = version;
+
+                return true;
             }
             catch (Exception e)
-            {
-                if (allowRestoreFromBackup)
-                {
-                    AppLog.LogWarning(LogChannel.Persistence,
-                        $"[FileDataHandler] Failed to load data file async. Attempting rollback.\n{e}");
-                    bool rollbackSuccess = AttemptRollback(fullPath);
-                    if (rollbackSuccess)
-                    {
-                        loadedData = await LoadAsync(profileId, false, cancellationToken);
-                    }
-                }
-                else
-                {
-                    AppLog.LogError(LogChannel.Persistence,
-                        $"[FileDataHandler] Error loading file async at path: {fullPath} and backup restore failed.\n{e}");
-                }
-            }
-        }
-
-        return loadedData;
-    }
-
-    public void Save(GameData data, string profileId)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            AppLog.LogWarning(LogChannel.Persistence,
-                "[FileDataHandler] Tried to save data with an invalid profile id.");
-            return;
-        }
-
-        string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-        string backupFilePath = fullPath + _backupExtension;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? "");
-
-            string dataToStore = JsonUtility.ToJson(data, true);
-            if (_useEncryption)
-            {
-                dataToStore = EncryptDecrypt(dataToStore);
-            }
-
-            File.WriteAllText(fullPath, dataToStore);
-
-            GameData verifiedGameData = Load(profileId, true);
-            if (verifiedGameData != null)
-            {
-                File.Copy(fullPath, backupFilePath, true);
-            }
-            else
-            {
-                throw new Exception("Save file could not be verified and backup could not be created.");
-            }
-        }
-        catch (Exception e)
-        {
-            AppLog.LogError(LogChannel.Persistence, $"[FileDataHandler] Error saving data to file: {fullPath}\n{e}");
-        }
-    }
-
-    public async UniTask SaveAsync(GameData data, string profileId, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            AppLog.LogWarning(LogChannel.Persistence,
-                "[FileDataHandler] Tried to save data with an invalid profile id.");
-            return;
-        }
-
-        string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-        string backupFilePath = fullPath + _backupExtension;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(fullPath) ?? "");
-
-            string dataToStore = JsonUtility.ToJson(data, true);
-            if (_useEncryption)
-            {
-                dataToStore = EncryptDecrypt(dataToStore);
-            }
-
-            await File.WriteAllTextAsync(fullPath, dataToStore, cancellationToken);
-
-            GameData verifiedGameData = await LoadAsync(profileId, true, cancellationToken);
-            if (verifiedGameData != null)
-            {
-                File.Copy(fullPath, backupFilePath, true);
-            }
-            else
-            {
-                throw new Exception("Save file could not be verified and backup could not be created.");
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception e)
-        {
-            AppLog.LogError(LogChannel.Persistence,
-                $"[FileDataHandler] Error saving data async to file: {fullPath}\n{e}");
-            throw;
-        }
-    }
-
-    public void Delete(string profileId)
-    {
-        if (string.IsNullOrWhiteSpace(profileId))
-        {
-            return;
-        }
-
-        string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-        try
-        {
-            if (File.Exists(fullPath))
-            {
-                Directory.Delete(Path.GetDirectoryName(fullPath) ?? "", true);
-            }
-            else
-            {
-                AppLog.LogWarning(LogChannel.Persistence,
-                    $"[FileDataHandler] Tried to delete profile data, but data was not found at path: {fullPath}");
-            }
-        }
-        catch (Exception e)
-        {
-            AppLog.LogError(LogChannel.Persistence,
-                $"[FileDataHandler] Failed to delete profile data for profileId: {profileId} at path: {fullPath}\n{e}");
-        }
-    }
-
-    public Dictionary<string, GameData> LoadAllProfiles()
-    {
-        Dictionary<string, GameData> profileDictionary = new Dictionary<string, GameData>();
-        if (!Directory.Exists(_dataDirPath))
-        {
-            return profileDictionary;
-        }
-
-        IEnumerable<DirectoryInfo> dirInfos = new DirectoryInfo(_dataDirPath).EnumerateDirectories();
-        foreach (DirectoryInfo dirInfo in dirInfos)
-        {
-            string profileId = dirInfo.Name;
-            string fullPath = Path.Combine(_dataDirPath, profileId, _dataFileName);
-            if (!File.Exists(fullPath))
-            {
-                AppLog.LogWarning(LogChannel.Persistence,
-                    $"[FileDataHandler] Skipping directory when loading all profiles because it does not contain data: {profileId}");
-                continue;
-            }
-
-            GameData profileData = Load(profileId);
-            if (profileData != null)
-            {
-                profileDictionary.Add(profileId, profileData);
-            }
-            else
             {
                 AppLog.LogError(LogChannel.Persistence,
-                    $"[FileDataHandler] Tried to load profile but something went wrong. ProfileId: {profileId}");
+                    $"[FileDataHandler] Error saving data to '{_fullPath}': {e}");
+                return false;
+            }
+            finally
+            {
+                TryDeleteQuietly(tempPath);
+                TryDeleteQuietly(backupTempPath);
             }
         }
-
-        return profileDictionary;
     }
 
-    public string GetMostRecentlyUpdatedProfileId()
+    private GameData TryRestoreFromBackup()
     {
-        string mostRecentProfileId = null;
-
-        Dictionary<string, GameData> profilesGameData = LoadAllProfiles();
-        foreach (KeyValuePair<string, GameData> pair in profilesGameData)
+        if (!File.Exists(_backupPath))
         {
-            string profileId = pair.Key;
-            GameData gameData = pair.Value;
-
-            if (gameData == null)
-            {
-                continue;
-            }
-
-            if (mostRecentProfileId == null)
-            {
-                mostRecentProfileId = profileId;
-            }
-            else
-            {
-                DateTime mostRecentDateTime = DateTime.FromBinary(profilesGameData[mostRecentProfileId].LastUpdated);
-                DateTime newDateTime = DateTime.FromBinary(gameData.LastUpdated);
-                if (newDateTime > mostRecentDateTime)
-                {
-                    mostRecentProfileId = profileId;
-                }
-            }
+            AppLog.LogError(LogChannel.Persistence,
+                $"[FileDataHandler] Cannot roll back '{_fullPath}': no backup exists at '{_backupPath}'.");
+            return null;
         }
 
-        return mostRecentProfileId;
-    }
-
-    private string EncryptDecrypt(string data)
-    {
-        StringBuilder modifiedData = new StringBuilder(data.Length);
-        for (int i = 0; i < data.Length; i++)
+        if (!TryReadAndDeserialize(_backupPath, out GameData backupData, out Exception error))
         {
-            modifiedData.Append((char)(data[i] ^ _encryptionCodeWord[i % _encryptionCodeWord.Length]));
+            AppLog.LogError(LogChannel.Persistence,
+                $"[FileDataHandler] Backup file '{_backupPath}' is also unreadable: {error?.Message}");
+            return null;
         }
 
-        return modifiedData.ToString();
-    }
-
-    private bool AttemptRollback(string fullPath)
-    {
-        bool success = false;
-        string backupFilePath = fullPath + _backupExtension;
+        string tempRestorePath = _fullPath + TempExtension;
         try
         {
-            if (File.Exists(backupFilePath))
-            {
-                File.Copy(backupFilePath, fullPath, true);
-                success = true;
-                AppLog.LogWarning(LogChannel.Persistence, $"[FileDataHandler] Rolled back to backup file at: {backupFilePath}");
-            }
-            else
-            {
-                throw new Exception("Tried to roll back, but no backup file exists.");
-            }
+            File.Copy(_backupPath, tempRestorePath, overwrite: true);
+            MoveOrReplace(tempRestorePath, _fullPath);
+            AppLog.LogWarning(LogChannel.Persistence,
+                $"[FileDataHandler] Restored primary save from backup '{_backupPath}'.");
+            return backupData;
         }
         catch (Exception e)
         {
-            AppLog.LogError(LogChannel.Persistence, $"[FileDataHandler] Error rolling back to backup file at: {backupFilePath}\n{e}");
+            AppLog.LogError(LogChannel.Persistence,
+                $"[FileDataHandler] Failed to restore backup '{_backupPath}' over '{_fullPath}': {e}");
+            return backupData;
         }
-
-        return success;
+        finally
+        {
+            TryDeleteQuietly(tempRestorePath);
+        }
     }
 
+    private static bool TryReadAndDeserialize(string path, out GameData data, out Exception error)
+    {
+        data = null;
+        error = null;
+
+        try
+        {
+            string json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                error = new InvalidDataException("Save file is empty.");
+                return false;
+            }
+
+            data = JsonUtility.FromJson<GameData>(json);
+            if (data == null || data.Player == null || data.Settings == null)
+            {
+                data = null;
+                error = new InvalidDataException("Deserialized GameData was null or incomplete.");
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            data = null;
+            error = e;
+            return false;
+        }
+    }
+
+    private static void MoveOrReplace(string sourcePath, string destinationPath)
+    {
+        if (File.Exists(destinationPath))
+            File.Replace(sourcePath, destinationPath, null, ignoreMetadataErrors: true);
+        else
+            File.Move(sourcePath, destinationPath);
+    }
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception)
+        {
+            // Ignore cleanup failure on temporary files.
+        }
+    }
 }
 }
