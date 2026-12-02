@@ -3,7 +3,8 @@
   "rootNamespace": "Project.Core",
   "references": [
     "Project.Logging",
-    "PurrNet.Runtime"
+    "PurrNet.Runtime",
+    "Plugins.Outline"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

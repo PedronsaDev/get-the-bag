@@ -4,8 +4,13 @@
   "references": [
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner",
+    "PurrNet.Runtime",
+    "Project.Core",
     "Project.Match",
-    "Project.Definitions"
+    "Project.UI",
+    "Project.Content",
+    "Project.Networking",
+    "Unity.TextMeshPro"
   ],
   "includePlatforms": [
     "Editor"

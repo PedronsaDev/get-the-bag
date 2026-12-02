@@ -1,192 +1,112 @@
 using System;
-using Cysharp.Threading.Tasks;
+using System.Collections.Generic;
+using Project.Definitions.Input;
+using Project.Definitions.Levels;
+using Project.Definitions.Loot;
 using Project.Definitions.Weapons;
 using Project.Logging;
-using Project.Definitions.Loot;
 using UnityEngine;
-using UnityEngine.AddressableAssets;
-using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace Project.Content
 {
-public enum GameContentLoadState
-{
-    NotLoaded,
-    Loading,
-    Ready,
-    Failed,
-    Stopped
-}
-
 public static class GameContent
 {
-    private static GameContentLoadState _loadState = GameContentLoadState.NotLoaded;
-    private static UniTaskCompletionSource _loadCompletionSource = new();
-    private static UniTaskCompletionSource _shutdownCompletionSource = new();
-    
-    private static bool _shutdownRequested = false;
-    private static int _generation;
-    
-    private static AsyncOperationHandle<LootRegistry> _lootRegistryHandle;
-    private static LootRegistry _lootRegistry;
+    private static ContentCatalog _catalog;
+    private static bool _initialized;
 
-    private static AsyncOperationHandle<WeaponRegistry> _weaponRegistryHandle;
-    private static WeaponRegistry _weaponRegistry;
+    public static bool IsLoaded
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _initialized && _catalog;
+        }
+    }
 
-    private static AsyncOperationHandle<WeaponAttachmentRegistry> _weaponAttachmentRegistryHandle;
-    private static WeaponAttachmentRegistry _weaponAttachmentRegistry;
-    
-    public static bool IsLoaded => _loadState == GameContentLoadState.Ready;
-    public static LootRegistry LootRegistry => _lootRegistry;
-    public static WeaponRegistry WeaponRegistry => _weaponRegistry;
-    public static WeaponAttachmentRegistry WeaponAttachmentRegistry => _weaponAttachmentRegistry;
+    public static LootRegistry LootRegistry
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _catalog ? _catalog.LootRegistry : null;
+        }
+    }
+
+    public static WeaponRegistry WeaponRegistry
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _catalog ? _catalog.WeaponRegistry : null;
+        }
+    }
+
+    public static WeaponAttachmentRegistry WeaponAttachmentRegistry
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _catalog ? _catalog.WeaponAttachmentRegistry : null;
+        }
+    }
+
+    public static InputGlyphLibrary InputGlyphs
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _catalog ? _catalog.InputGlyphLibrary : null;
+        }
+    }
+
+    public static IReadOnlyList<LevelDefinition> Levels
+    {
+        get
+        {
+            if (!_initialized) Initialize();
+            return _catalog ? _catalog.Levels : Array.Empty<LevelDefinition>();
+        }
+    }
+
+    public static LevelDefinition FindLevel(string sceneName)
+    {
+        if (!_initialized) Initialize();
+        return _catalog ? _catalog.FindLevel(sceneName) : null;
+    }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        _generation++;
-        UnloadRegistries();
-        _loadCompletionSource.TrySetCanceled();
-        _shutdownCompletionSource.TrySetResult();
-        _loadState = GameContentLoadState.NotLoaded;
-        _loadCompletionSource = new UniTaskCompletionSource();
-        _shutdownCompletionSource = new UniTaskCompletionSource();
-        _shutdownRequested = false;
-        
-        _lootRegistryHandle = default;
-        _lootRegistry = null;
-        
-        _weaponRegistryHandle = default;
-        _weaponRegistry = null;
-
-        _weaponAttachmentRegistryHandle = default;
-        _weaponAttachmentRegistry = null;
+        _catalog = null;
+        _initialized = false;
     }
 
-    public static async UniTask InitializeRegistriesAsync()
+    public static bool Initialize()
     {
-        if (_shutdownRequested || _loadState == GameContentLoadState.Stopped)
-            throw new OperationCanceledException("Content initialization aborted: system is shutting down.");
+        if (_initialized && _catalog) return true;
 
-        switch (_loadState)
+        _catalog = Resources.Load<ContentCatalog>(ContentCatalog.ResourcePath);
+        if (!_catalog)
         {
-            case GameContentLoadState.Ready:
-                AppLog.Log(LogChannel.General, "[GameContent]: Game content already loaded. Skipping initialization.");
-                return;
-            case GameContentLoadState.Loading:
-            case GameContentLoadState.Failed:
-                await _loadCompletionSource.Task;
-                return;
+            AppLog.LogError(LogChannel.General,
+                $"[GameContent] Missing ContentCatalog at Resources/{ContentCatalog.ResourcePath}.");
+            _initialized = false;
+            return false;
         }
 
-        _loadState = GameContentLoadState.Loading;
-        var generation = _generation;
-        var completion = _loadCompletionSource;
-        
-        try
-        {
-            _lootRegistryHandle = Addressables.LoadAssetAsync<LootRegistry>("LootRegistry");
-            var lootRegistry = await _lootRegistryHandle.ToUniTask();
-            
-            _weaponRegistryHandle = Addressables.LoadAssetAsync<WeaponRegistry>("WeaponRegistry");
-            var weaponRegistry = await _weaponRegistryHandle.ToUniTask();
+        if (_catalog.LootRegistry) _catalog.LootRegistry.InitializeLookup();
+        if (_catalog.WeaponRegistry) _catalog.WeaponRegistry.InitializeLookup();
+        if (_catalog.WeaponAttachmentRegistry) _catalog.WeaponAttachmentRegistry.InitializeLookup();
+        if (_catalog.InputGlyphLibrary) _catalog.InputGlyphLibrary.InitializeLookup();
 
-            _weaponAttachmentRegistryHandle = Addressables.LoadAssetAsync<WeaponAttachmentRegistry>("WeaponAttachmentRegistry");
-            var attachmentRegistry = await _weaponAttachmentRegistryHandle.ToUniTask();
-
-            if (generation != _generation)
-                throw new OperationCanceledException("The content lifetime has ended.");
-
-            if (_shutdownRequested)
-            {
-                throw new OperationCanceledException("Shutdown interrupted content initialization.");
-            }
-            
-            lootRegistry.InitializeLookup();
-            _lootRegistry = lootRegistry;
-            
-            weaponRegistry.InitializeLookup();
-            _weaponRegistry = weaponRegistry;
-
-            attachmentRegistry.InitializeLookup();
-            _weaponAttachmentRegistry = attachmentRegistry;
-            WeaponDefinition.AttachmentLookup = id =>
-                _weaponAttachmentRegistry != null && _weaponAttachmentRegistry.TryGetById(id, out var att) ? att : null;
-        }
-        catch (Exception e)
-        {
-            if (generation != _generation)
-            {
-                completion.TrySetCanceled();
-                throw new OperationCanceledException("The content lifetime has ended.", e);
-            }
-
-            UnloadRegistries();
-
-            if (_shutdownRequested)
-            {
-                CompleteShutdown();
-                _loadCompletionSource.TrySetCanceled();
-                throw new OperationCanceledException("Shutdown interrupted content initialization.", e);
-            }
-            
-            _loadState = GameContentLoadState.Failed;
-            _loadCompletionSource.TrySetException(e);
-            
-            AppLog.LogException(LogChannel.General, e);
-            throw;
-        }
-        
-        _loadState = GameContentLoadState.Ready;
-        _loadCompletionSource.TrySetResult();
+        _initialized = true;
+        return true;
     }
 
-    private static void UnloadRegistries()
+    public static void Shutdown()
     {
-        _lootRegistry = null;
-        var lootHandle = _lootRegistryHandle;
-        _lootRegistryHandle = default;
-        
-        if (lootHandle.IsValid())
-            Addressables.Release(lootHandle);
-        
-        _weaponRegistry = null;
-        var weaponHandle = _weaponRegistryHandle;
-        _weaponRegistryHandle = default;
-
-        if (weaponHandle.IsValid())
-            Addressables.Release(weaponHandle);
-
-        WeaponDefinition.AttachmentLookup = null;
-        _weaponAttachmentRegistry = null;
-        var attachmentHandle = _weaponAttachmentRegistryHandle;
-        _weaponAttachmentRegistryHandle = default;
-
-        if (attachmentHandle.IsValid())
-            Addressables.Release(attachmentHandle);
-    }
-
-    private static void CompleteShutdown()
-    {
-        UnloadRegistries();
-        _loadState = GameContentLoadState.Stopped;
-        _shutdownCompletionSource.TrySetResult();
-    }
-
-    public static UniTask ShutdownAsync()
-    {
-        _shutdownRequested = true;
-        if (_loadState != GameContentLoadState.Loading)
-            CompleteShutdown();
-
-        return _shutdownCompletionSource.Task;
-    }
-
-    public static void RequestShutdown()
-    {
-        _shutdownRequested = true;
-        if (_loadState != GameContentLoadState.Loading)
-            CompleteShutdown();
+        _catalog = null;
+        _initialized = false;
     }
 }
 }

@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 07fdcfbd896873640a3c5136589fc389, type: 3}
+  m_Name: ContentCatalog
+  m_EditorClassIdentifier: Project.Content::Project.Content.ContentCatalog
+  _lootRegistry: {fileID: 11400000, guid: e91ec5a3c8d68504a852749a7e835270, type: 2}
+  _weaponRegistry: {fileID: 11400000, guid: 0f7baf934ca3f3245abc7043a99161ab, type: 2}
+  _weaponAttachmentRegistry: {fileID: 11400000, guid: 57fa962e76d33244db8f346912ed412a, type: 2}
+  _inputGlyphLibrary: {fileID: 11400000, guid: f65eb11fd76060344b6216aa63fa6d99, type: 2}
+  _levels:
+  - {fileID: 11400000, guid: 71d87e20ccc6fff47a9abc3c98742ac9, type: 2}
+  - {fileID: 11400000, guid: 0c8c42170cd8ad640a4baba35c2c8f3f, type: 2}

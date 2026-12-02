@@ -4,7 +4,7 @@ using Project.Content;
 using Project.Logging;
 using UnityEngine;
 
-namespace Project.Game
+namespace Project.Bootstrap
 {
 public class GameLifetime : MonoBehaviour
 {
@@ -48,7 +48,7 @@ public class GameLifetime : MonoBehaviour
         {
             if (_stopSession != null)
                 await _stopSession();
-            await GameContent.ShutdownAsync();
+            GameContent.Shutdown();
             _quitCompletionSource.TrySetResult();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -65,7 +65,7 @@ public class GameLifetime : MonoBehaviour
     private void OnApplicationQuit()
     {
         if (Instance == this)
-            GameContent.RequestShutdown();
+            GameContent.Shutdown();
     }
 
     private void OnDestroy()
@@ -73,7 +73,7 @@ public class GameLifetime : MonoBehaviour
         if (Instance != this)
             return;
         Instance = null;
-        GameContent.RequestShutdown();
+        GameContent.Shutdown();
     }
 }
 }

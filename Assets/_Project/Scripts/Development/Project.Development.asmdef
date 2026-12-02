@@ -4,7 +4,6 @@
   "references": [
     "Project.Core",
     "Project.Content",
-    "Project.Definitions",
     "Project.Loot",
     "Project.Logging",
     "PurrNet.Runtime",
@@ -12,6 +11,7 @@
     "Unity.TextMeshPro",
     "Project.Combat",
     "Project.AI",
+    "Project.Player",
     "Unity.InputSystem"
   ],
   "includePlatforms": [],

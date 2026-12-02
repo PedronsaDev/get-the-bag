@@ -5,12 +5,7 @@
     "Project.Core",
     "PurrNet.Runtime",
     "Plugins.Outline",
-    "NaughtyAttributes.Core",
-    "Unity.Addressables",
-    "Project.Definitions",
-    "Project.Content",
-    "Project.Logging",
-    "UniTask"
+    "Project.Content"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

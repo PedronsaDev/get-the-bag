@@ -5,7 +5,7 @@
     "Project.Core",
     "PurrNet.Runtime",
     "Project.Logging",
-    "Project.Definitions",
+    "Project.Content",
     "Project.Match",
     "Project.Player",
     "KinematicCharacterController"

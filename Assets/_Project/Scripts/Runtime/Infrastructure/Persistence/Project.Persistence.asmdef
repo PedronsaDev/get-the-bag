@@ -5,8 +5,7 @@
     "Project.Core",
     "UniTask",
     "SmartConsole",
-    "Project.Logging",
-    "Project.Definitions"
+    "Project.Logging"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

@@ -2,12 +2,9 @@
   "name": "Project.Content",
   "rootNamespace": "Project.Content",
   "references": [
-    "Project.Definitions",
     "Project.Logging",
-    "UniTask",
-    "Unity.Addressables",
-    "Unity.ResourceManager",
-    "UniTask.Addressables"
+    "Project.Core",
+    "NaughtyAttributes.Core"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

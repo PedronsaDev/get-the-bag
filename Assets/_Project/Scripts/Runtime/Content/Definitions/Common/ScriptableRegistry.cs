@@ -7,24 +7,20 @@ namespace Project.Definitions
 {
 public interface IRegistryItem
 {
-    string Guid { get; }
     string Id { get; }
 }
-
 
 public abstract class ScriptableRegistry<TItem> : ScriptableObject 
     where TItem : ScriptableObject, IRegistryItem 
 {
     [SerializeField] private List<TItem> _items = new();
     
-    private readonly Dictionary<string, TItem> _byGuid = new();
     private readonly Dictionary<string, TItem> _byId = new(StringComparer.OrdinalIgnoreCase);
     
     public IReadOnlyList<TItem> Items => _items;
     
     public void InitializeLookup()
     {
-        _byGuid.Clear();
         _byId.Clear();
 
         for (int i = 0; i < _items.Count; i++)
@@ -32,26 +28,9 @@ public abstract class ScriptableRegistry<TItem> : ScriptableObject
             var item = _items[i];
             if (!item) continue;
 
-            if (!string.IsNullOrEmpty(item.Guid))
-                _byGuid[item.Guid] = item;
-
             if (!string.IsNullOrEmpty(item.Id))
                 _byId[item.Id] = item;
         }
-    }
-
-    public bool TryGetByGuid(string guid, out TItem item)
-    {
-        if (string.IsNullOrEmpty(guid))
-        {
-            item = null;
-            return false;
-        }
-
-        if (_byGuid.Count == 0 && _items.Count > 0)
-            InitializeLookup();
-
-        return _byGuid.TryGetValue(guid, out item);
     }
 
     public bool TryGetById(string id, out TItem item)

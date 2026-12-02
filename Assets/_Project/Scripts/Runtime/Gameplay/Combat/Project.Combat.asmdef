@@ -2,16 +2,11 @@
   "name": "Project.Combat",
   "rootNamespace": "Project.Combat",
   "references": [
-    "KinematicCharacterController",
-    "UniTask",
     "PurrNet.Runtime",
-    "NaughtyAttributes.Core",
     "Project.Core",
     "Project.Logging",
-    "UniTask.Addressables",
-    "Unity.Addressables",
-    "Project.Definitions",
-    "Project.Content"
+    "Project.Content",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

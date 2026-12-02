@@ -3,9 +3,10 @@
   "rootNamespace": "Project.Loot.Editor",
   "references": [
     "Project.Loot",
-    "Project.Definitions",
+    "Project.Content",
     "Project.Match",
-    "Project.Core"
+    "Project.Core",
+    "Project.Logging"
   ],
   "includePlatforms": [
     "Editor"

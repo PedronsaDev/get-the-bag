@@ -2,13 +2,11 @@
   "name": "Project.Hub.Editor",
   "rootNamespace": "Project.Hub.Editor",
   "references": [
-    "Project.Core",
     "Project.Match",
-    "Project.Combat",
     "Project.UI",
-    "Project.Definitions",
-    "PurrNet.Runtime",
-    "Unity.TextMeshPro"
+    "Project.Content",
+    "Project.Logging",
+    "PurrNet.Runtime"
   ],
   "includePlatforms": [
     "Editor"

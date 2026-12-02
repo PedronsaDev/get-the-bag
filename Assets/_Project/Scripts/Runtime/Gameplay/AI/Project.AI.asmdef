@@ -6,10 +6,7 @@
     "Project.Combat",
     "Project.Core",
     "Project.Logging",
-    "UniTask",
-    "NaughtyAttributes.Core",
-    "GUID:4539cfcf2225a14488ccba7d2033eabe",
-    "Project.Definitions"
+    "NaughtyAttributes.Core"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
