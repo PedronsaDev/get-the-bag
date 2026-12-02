@@ -20,6 +20,9 @@ public class PlayerIdentifier : NetworkBehaviour
     private static readonly List<PlayerIdentifier> _activePlayers = new();
     public static IReadOnlyList<PlayerIdentifier> ActivePlayers => _activePlayers;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => _activePlayers.Clear();
+
     public PlayerID? PlayerID
     {
         get
@@ -28,7 +31,7 @@ public class PlayerIdentifier : NetworkBehaviour
                 return owner.Value;
 
             if (NetworkManager.main && !NetworkManager.main.isOffline)
-                return NetworkManager.main.localPlayer;
+                return null;
 
             return PurrNet.PlayerID.Server;
         }

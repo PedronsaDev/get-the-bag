@@ -127,15 +127,8 @@ public static class NetworkCommands
             return;
         }
 
-        if (net.playerModule.TryGetConnection(target.Value, out var conn))
-        {
-            net.rawTransport.CloseConnection(conn);
-            Console.Log($"[host_kick] Disconnected Player {playerId}.");
-        }
-        else
-        {
-            Console.LogWarning($"[host_kick] Could not find active transport connection for player {playerId}.");
-        }
+        net.playerModule.KickPlayer(target.Value);
+        Console.Log($"[host_kick] Kicked Player {playerId}.");
     }
 
     private static bool ValidateHostAuthority(string commandName)

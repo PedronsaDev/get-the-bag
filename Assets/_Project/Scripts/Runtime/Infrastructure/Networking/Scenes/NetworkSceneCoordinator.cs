@@ -16,21 +16,16 @@ namespace Project.Networking.Scenes
     {
         public static NetworkSceneCoordinator Instance { get; private set; }
 
-        public static event Action<Scene> OnAllClientsLoadedScene;
-
         public static event Action<string> OnLoadingScreenRequested;
         public static event Action<float> OnLoadingProgress;
         public static event Action OnLoadingScreenReleased;
+        public static event Action<string, bool> OnTransitionFinished;
 
         /// <summary>
         /// How long the loading screen needs to cover the view. Whoever shows the screen sets this while handling
         /// <see cref="OnLoadingScreenRequested"/>; the host waits this long before it starts loading the scene.
         /// </summary>
         public static float LoadingScreenFadeInSeconds { get; set; }
-
-        public event Action<string> OnSceneTransitionStarted;
-        public event Action<float> OnLocalLoadProgress;
-        public event Action OnAllClientsReady;
 
         [Tooltip("Host gives up waiting for the other players to load the scene after this long.")]
         [SerializeField, Min(5f)] private float _loadTimeoutSeconds = 60f;
@@ -51,6 +46,10 @@ namespace Project.Networking.Scenes
         {
             Instance = null;
             LoadingScreenFadeInSeconds = 0f;
+            OnLoadingScreenRequested = null;
+            OnLoadingProgress = null;
+            OnLoadingScreenReleased = null;
+            OnTransitionFinished = null;
         }
 
         private void Awake() => RegisterInstance();
@@ -112,12 +111,13 @@ namespace Project.Networking.Scenes
             if (isOffline)
             {
                 _isTransitioning = true;
-                OnSceneTransitionStarted?.Invoke(sceneName);
                 OnLoadingScreenRequested?.Invoke(sceneName);
                 if (!await WaitForLoadingScreen())
                 {
                     _isTransitioning = false;
                     _pending = null;
+                    OnLoadingScreenReleased?.Invoke();
+                    OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
                     return false;
                 }
                 StartCoroutine(LoadSceneAsyncRoutineOffline(sceneName, pending));
@@ -168,7 +168,6 @@ namespace Project.Networking.Scenes
 
             AppLog.Log(LogChannel.Network,
                 $"Host initiating PurrNet transition to '{sceneName}' for {_expectedClients.Count} player(s).", this);
-            OnSceneTransitionStarted?.Invoke(sceneName);
             OnLoadingScreenRequested?.Invoke(sceneName);
 
             RpcInstructTransitionStarted(sceneName);
@@ -179,6 +178,7 @@ namespace Project.Networking.Scenes
                 UnsubscribeServerEvents();
                 _isTransitioning = false;
                 OnLoadingScreenReleased?.Invoke();
+                OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
                 pending.TrySetResult(false);
                 return false;
             }
@@ -196,6 +196,7 @@ namespace Project.Networking.Scenes
                 UnsubscribeServerEvents();
                 _isTransitioning = false;
                 OnLoadingScreenReleased?.Invoke();
+                OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
                 pending.TrySetResult(false);
                 return false;
             }
@@ -204,13 +205,30 @@ namespace Project.Networking.Scenes
             return true;
         }
 
-        private void AbortTransition()
+        public void CancelClientTransition()
         {
+            if (!_isTransitioning) return;
+
+            StopAllCoroutines();
             UnsubscribeServerEvents();
             _isTransitioning = false;
             _completing = false;
+            _pending?.TrySetResult(false);
             _pending = null;
             OnLoadingScreenReleased?.Invoke();
+            OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
+        }
+
+        private void AbortTransition()
+        {
+            StopAllCoroutines();
+            UnsubscribeServerEvents();
+            _isTransitioning = false;
+            _completing = false;
+            _pending?.TrySetResult(false);
+            _pending = null;
+            OnLoadingScreenReleased?.Invoke();
+            OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
         }
 
         private string DescribeMissing()
@@ -235,10 +253,10 @@ namespace Project.Networking.Scenes
                 return;
 
             AppLog.Log(LogChannel.Network, $"Received scene transition notice from Host: {sceneName}", this);
+            StopAllCoroutines();
             _isTransitioning = true;
-            OnSceneTransitionStarted?.Invoke(sceneName);
             OnLoadingScreenRequested?.Invoke(sceneName);
-            StartCoroutine(TrackClientLoadProgress(Path.GetFileNameWithoutExtension(sceneName)));
+            StartCoroutine(TrackClientLoadProgress(Path.GetFileNameWithoutExtension(sceneName), SceneManager.GetActiveScene()));
         }
 
         private IEnumerator TrackLocalLoadProgress(AsyncOperation asyncOp)
@@ -254,18 +272,19 @@ namespace Project.Networking.Scenes
             AppLog.Log(LogChannel.Network, "Local scene load completed via PurrNet.", this);
         }
 
-        private IEnumerator TrackClientLoadProgress(string targetSceneName)
+        private IEnumerator TrackClientLoadProgress(string targetSceneName, Scene initialScene)
         {
             var nm = networkManager ? networkManager : NetworkManager.main;
             float deadline = Time.unscaledTime + _loadTimeoutSeconds + 5f;
 
-            while (SceneManager.GetActiveScene().name != targetSceneName)
+            while (SceneManager.GetActiveScene() == initialScene || SceneManager.GetActiveScene().name != targetSceneName)
             {
                 if (Time.unscaledTime > deadline)
                 {
                     AppLog.LogError(LogChannel.Network, $"Gave up waiting to load '{targetSceneName}'.", this);
                     _isTransitioning = false;
                     OnLoadingScreenReleased?.Invoke();
+                    OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
                     yield break;
                 }
 
@@ -283,11 +302,11 @@ namespace Project.Networking.Scenes
             ReportProgress(1f);
             OnLoadingScreenReleased?.Invoke();
             _isTransitioning = false;
+            OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, true);
         }
 
         private void ReportProgress(float progress)
         {
-            OnLocalLoadProgress?.Invoke(progress);
             OnLoadingProgress?.Invoke(progress);
         }
 
@@ -348,7 +367,7 @@ namespace Project.Networking.Scenes
 
         private void TryComplete()
         {
-            if (_completing || _expectedClients.Count == 0) return;
+            if (_completing) return;
 
             foreach (var p in _expectedClients)
                 if (!_readyClients.Contains(p)) return;
@@ -366,8 +385,7 @@ namespace Project.Networking.Scenes
             Scene activeScene = SceneManager.GetActiveScene();
             AppLog.Log(LogChannel.Network, $"All players loaded scene '{activeScene.name}'. Transition complete.", this);
 
-            OnAllClientsLoadedScene?.Invoke(activeScene);
-            OnAllClientsReady?.Invoke();
+            OnTransitionFinished?.Invoke(activeScene.name, true);
             _pending?.TrySetResult(true);
         }
 
@@ -379,6 +397,7 @@ namespace Project.Networking.Scenes
                 AppLog.LogError(LogChannel.Network, $"Failed to load scene offline: {sceneName}!", this);
                 _isTransitioning = false;
                 OnLoadingScreenReleased?.Invoke();
+                OnTransitionFinished?.Invoke(SceneManager.GetActiveScene().name, false);
                 pending.TrySetResult(false);
                 yield break;
             }
@@ -395,8 +414,7 @@ namespace Project.Networking.Scenes
             _isTransitioning = false;
             OnLoadingScreenReleased?.Invoke();
             Scene activeScene = SceneManager.GetActiveScene();
-            OnAllClientsLoadedScene?.Invoke(activeScene);
-            OnAllClientsReady?.Invoke();
+            OnTransitionFinished?.Invoke(activeScene.name, true);
             pending.TrySetResult(true);
         }
     }

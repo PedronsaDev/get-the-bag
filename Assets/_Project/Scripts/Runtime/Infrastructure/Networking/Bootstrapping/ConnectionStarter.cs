@@ -29,6 +29,7 @@ public class ConnectionStarter : MonoBehaviour
     private bool _isRemoteClient;
     private bool _isSwitching;
     private bool _joinsLocked;
+    private bool _waitingOnLaunchInvite;
 
     private bool UseSteam => _steam && _steam.IsAvailable && _steamTransport;
 
@@ -36,7 +37,7 @@ public class ConnectionStarter : MonoBehaviour
 
     private void Awake()
     {
-        if (NetworkManager.main && NetworkManager.main != GetComponent<NetworkManager>() && !NetworkManager.main.isOffline)
+        if (NetworkManager.main && NetworkManager.main != GetComponent<NetworkManager>())
         {
             Destroy(gameObject);
             return;
@@ -47,6 +48,7 @@ public class ConnectionStarter : MonoBehaviour
 
         _networkManager.onClientConnectionState += HandleClientConnectionState;
         NetworkSceneCoordinator.OnLoadingScreenRequested += HandleSceneTransitionRequested;
+        NetworkSceneCoordinator.OnTransitionFinished += HandleSceneTransitionFinished;
         if (_steam)
         {
             _steam.OnJoinHostRequested += JoinHost;
@@ -57,8 +59,14 @@ public class ConnectionStarter : MonoBehaviour
     private void OnDestroy()
     {
         _operation?.Cancel();
-        if (_networkManager) _networkManager.onClientConnectionState -= HandleClientConnectionState;
+        if (_networkManager)
+        {
+            _networkManager.onClientConnectionState -= HandleClientConnectionState;
+            if (_networkManager.playerModule != null)
+                _networkManager.playerModule.onPlayerJoined -= HandlePlayerJoined;
+        }
         NetworkSceneCoordinator.OnLoadingScreenRequested -= HandleSceneTransitionRequested;
+        NetworkSceneCoordinator.OnTransitionFinished -= HandleSceneTransitionFinished;
         if (_steam)
         {
             _steam.OnJoinHostRequested -= JoinHost;
@@ -69,8 +77,23 @@ public class ConnectionStarter : MonoBehaviour
     // Normal game start: join the friend whose invite launched the game, otherwise host a solo hub.
     public void StartSession()
     {
-        if (_steam && _steam.IsAvailable && _steam.TryJoinFromLaunchArguments()) return;
+        if (TryStartFromLaunchInvite())
+            return;
+
         HostSolo();
+    }
+
+    // Attempts to join a Steam lobby passed via +connect_lobby command-line args.
+    // Returns true when an invite join has been kicked off (caller should bypass the Intro screen).
+    public bool TryStartFromLaunchInvite()
+    {
+        if (_steam && _steam.IsAvailable && _steam.TryJoinFromLaunchArguments())
+        {
+            _waitingOnLaunchInvite = true;
+            return true;
+        }
+
+        return false;
     }
 
     // Editor play from a level scene: the main Editor hosts and Multiplayer Play Mode clones join over UDP.
@@ -83,9 +106,17 @@ public class ConnectionStarter : MonoBehaviour
         else _networkManager.StartClient();
     }
 
-    public void HostSolo() => RunOperation(HostSoloAsync);
+    public void HostSolo()
+    {
+        _waitingOnLaunchInvite = false;
+        RunOperation(HostSoloAsync);
+    }
 
-    public void JoinHost(ulong hostSteamId) => RunOperation(token => JoinHostAsync(hostSteamId, token));
+    public void JoinHost(ulong hostSteamId)
+    {
+        _waitingOnLaunchInvite = false;
+        RunOperation(token => JoinHostAsync(hostSteamId, token));
+    }
 
     public void LeaveSession()
     {
@@ -110,7 +141,6 @@ public class ConnectionStarter : MonoBehaviour
     {
         try
         {
-            await NetworkStartupGate.WaitAsync();
             await operation(token);
         }
         catch (OperationCanceledException) { }
@@ -144,7 +174,12 @@ public class ConnectionStarter : MonoBehaviour
         _networkManager.playerModule.onPlayerJoined += HandlePlayerJoined;
 
         if (SceneManager.GetActiveScene().name != _hubSceneName)
-            NetworkSceneCoordinator.Instance.TransitionToScene(_hubSceneName);
+        {
+            if (NetworkSceneCoordinator.Instance)
+                NetworkSceneCoordinator.Instance.TransitionToScene(_hubSceneName);
+            else
+                AppLog.LogError(LogChannel.Network, "NetworkSceneCoordinator not found while loading the hideout.", this);
+        }
 
         _steam?.CreateLobby();
     }
@@ -208,13 +243,25 @@ public class ConnectionStarter : MonoBehaviour
 
         AppLog.LogWarning(LogChannel.Network, "Lost the host. Back to your own hideout.", this);
         _isRemoteClient = false;
+        NetworkSceneCoordinator.Instance?.CancelClientTransition();
         _steam?.LeaveLobby();
         HostSolo();
     }
 
     private void HandleJoinFailed()
     {
-        if (_networkManager.isServer) _steam?.CreateLobby();
+        if (_networkManager.isServer)
+        {
+            _steam?.CreateLobby();
+            return;
+        }
+
+        if (_waitingOnLaunchInvite || !_networkManager.isClient)
+        {
+            _waitingOnLaunchInvite = false;
+            AppLog.LogWarning(LogChannel.Network, "Launch invite failed; falling back to your own hideout.", this);
+            HostSolo();
+        }
     }
 
     private void HandleSceneTransitionRequested(string sceneName)
@@ -224,6 +271,15 @@ public class ConnectionStarter : MonoBehaviour
         bool toHub = sceneName == _hubSceneName;
         _joinsLocked = !toHub;
         _steam?.SetJoinable(toHub, toHub ? "hub" : "raid");
+    }
+
+    private void HandleSceneTransitionFinished(string activeSceneName, bool succeeded)
+    {
+        if (!_networkManager || !_networkManager.isServer || succeeded) return;
+
+        bool inHub = activeSceneName == _hubSceneName;
+        _joinsLocked = !inHub;
+        _steam?.SetJoinable(inHub, inHub ? "hub" : "raid");
     }
 
     // Steam already hides a locked lobby; this also stops anyone who connects anyway.

@@ -80,12 +80,23 @@ public class SteamSession : MonoBehaviour
         if (!IsAvailable) return;
 
         LeaveLobby();
+#if !UNITY_EDITOR
         SteamAPI.Shutdown();
+#endif
         IsAvailable = false;
     }
 
     private void OnDestroy()
     {
+        _lobbyCreated?.Dispose();
+        _lobbyEntered?.Dispose();
+        _lobbyJoinRequested?.Dispose();
+        _richPresenceJoinRequested?.Dispose();
+        _lobbyCreated = null;
+        _lobbyEntered = null;
+        _lobbyJoinRequested = null;
+        _richPresenceJoinRequested = null;
+
         foreach (var avatar in _avatars.Values) Destroy(avatar);
         _avatars.Clear();
     }
@@ -139,6 +150,7 @@ public class SteamSession : MonoBehaviour
 
     public void LeaveLobby()
     {
+        _creatingLobby = false;
         if (!IsAvailable || !_lobby.IsValid()) return;
 
         SteamMatchmaking.LeaveLobby(_lobby);
