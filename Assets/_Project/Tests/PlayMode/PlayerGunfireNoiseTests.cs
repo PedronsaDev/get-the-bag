@@ -25,6 +25,7 @@ public class PlayerGunfireNoiseTests
     private GameObject _createdBusObject;
     private AIPerceptionBus _bus;
     private FakeReceiver _receiver;
+    private FakeReceiver _secondReceiver;
 
     [SetUp]
     public void SetUp()
@@ -44,6 +45,8 @@ public class PlayerGunfireNoiseTests
     {
         if (_receiver != null)
             _bus.UnregisterReceiver(_receiver);
+        if (_secondReceiver != null)
+            _bus.UnregisterReceiver(_secondReceiver);
         _bus.enabled = true;
         if (_createdBusObject)
             Object.DestroyImmediate(_createdBusObject);
@@ -86,6 +89,24 @@ public class PlayerGunfireNoiseTests
         GunfireNoise.Raise(Vector3.zero, null);
 
         Assert.AreEqual(0, near.SoundCount);
+    }
+
+    [Test]
+    public void SuppressedShot_DropsHearingRadiusComparedToLoudShot()
+    {
+        var close = AddReceiver(new Vector3(6f, 0f, 0f));
+        _secondReceiver = new FakeReceiver { SensoryOrigin = new Vector3(18f, 0f, 0f) };
+        _bus.RegisterReceiver(_secondReceiver);
+
+        // Suppressed shot (8m radius) is heard at 6m, but NOT at 18m.
+        GunfireNoise.Raise(Vector3.zero, radius: 8f, isSuppressed: true, shooter: null);
+        Assert.AreEqual(1, close.SoundCount);
+        Assert.AreEqual(0, _secondReceiver.SoundCount);
+
+        // Loud shot (35m radius) reaches both 6m and 18m.
+        GunfireNoise.Raise(Vector3.zero, radius: 35f, isSuppressed: false, shooter: null);
+        Assert.AreEqual(2, close.SoundCount);
+        Assert.AreEqual(1, _secondReceiver.SoundCount);
     }
 }
 }

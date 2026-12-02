@@ -1,46 +1,51 @@
+using System;
 using Project.AI.Blackboard;
 using Project.AI.Combat;
 using Project.AI.Cover;
+using Project.AI.Locomotion;
+using Project.AI.Threat;
 using UnityEngine;
 using UnityEngine.AI;
-using Project.AI.Locomotion;
-using Action = System.Action;
+using Random = UnityEngine.Random;
 
 namespace Project.AI.Decision.States
 {
+/// <summary>
+/// Clean, dynamic combat loop: Take viable cover (only if peekable or low cover) -> Burst Engage ->
+/// Reposition / Flank automatically if line of sight stays blocked for > 2.5s or the player rushes in.
+/// </summary>
 public class AICombatState : IAIState
 {
+    private const float BlockedLosAbandonSeconds = 2.5f;
+    private const float CoverRetryCooldown = 3.0f;
+
     private enum CombatStance : byte
     {
-        Firing,
+        Engaging,
         MovingToCover,
         InCover,
-        FlankingInOpen
+        PeekingFromCover,
+        Flanking
     }
 
-    private CombatStance _stance;
-    private CoverPoint _activeCover;
-    private AIWeaponExecutor _cachedWeaponExecutor;
-    private NavMeshAgent _cachedAgent;
-    private readonly CoverPeekValidator _peekValidator = new();
-    private bool _hasToken;
-    private float _tokenCooldownTimer;
-    private float _reflankTimer;
-    private EntityId _entityId;
-    private AIBlackboard _blackboard;
-    private CombatTokenType _tokenType;
     private readonly Action _burstCompletedHandler;
 
+    private AIBlackboard _blackboard;
+    private AIWeaponExecutor _weaponExecutor;
+    private CoverPoint _activeCover;
+    private EntityId _entityId;
+
+    private CombatStance _stance;
+    private CoverPeekDirection _peekDirection;
+    private bool _hasAttackSlot;
+    private float _burstPauseTimer;
+    private float _reflankTimer;
     private float _coverCheckTimer;
-    private CoverPeekDirection _activePeekDirection;
-    private float _peekCheckTimer;
-    private float _peekAttemptTimer;
-    private float _returnTimer;
-    private bool _atPeekPosition;
-    private bool _returningToAnchor;
+    private float _coverRetryTimer;
+    private float _blockedLosTimer;
 
     public bool IsUsingCover => _activeCover && _activeCover.isActiveAndEnabled &&
-        _stance is CombatStance.MovingToCover or CombatStance.InCover;
+        _stance is CombatStance.MovingToCover or CombatStance.InCover or CombatStance.PeekingFromCover;
 
     public AICombatState()
     {
@@ -50,457 +55,440 @@ public class AICombatState : IAIState
     public void OnEnter(AIBlackboard blackboard)
     {
         _blackboard = blackboard;
-        _tokenType = blackboard.ArchetypeConfig.PreferredTokenType;
         _entityId = blackboard.gameObject.GetEntityId();
 
-        if (!_cachedWeaponExecutor)
-            _cachedWeaponExecutor = blackboard.GetComponent<AIWeaponExecutor>();
-        if (!_cachedAgent)
-            _cachedAgent = blackboard.GetComponent<NavMeshAgent>();
-        if (_cachedWeaponExecutor)
-            _cachedWeaponExecutor.OnBurstCompleted += _burstCompletedHandler;
+        if (!_weaponExecutor)
+            _weaponExecutor = blackboard.GetComponent<AIWeaponExecutor>();
+        if (_weaponExecutor)
+            _weaponExecutor.OnBurstCompleted += _burstCompletedHandler;
 
-        _hasToken = false;
-        _tokenCooldownTimer = 0f;
+        _hasAttackSlot = false;
+        _burstPauseTimer = 0f;
         _reflankTimer = 0f;
         _coverCheckTimer = 0f;
-        _activePeekDirection = CoverPeekDirection.None;
-        _peekCheckTimer = 0f;
-        _peekAttemptTimer = 0f;
-        _returnTimer = 0f;
-        _atPeekPosition = false;
-        _returningToAnchor = false;
+        _coverRetryTimer = 0f;
+        _blockedLosTimer = 0f;
+        _peekDirection = CoverPeekDirection.None;
 
-        DecideOpenFieldTactics(blackboard, blackboard.ArchetypeConfig.MovementConfig);
+        ChooseInitialStance(blackboard);
     }
-
-    private Vector3 _cachedPeekDestination;
 
     public void OnUpdate(AIBlackboard blackboard, float deltaTime)
     {
-        var config = blackboard.ArchetypeConfig.MovementConfig;
+        var movement = blackboard.ArchetypeConfig.MovementConfig;
+        TickTimers(blackboard, deltaTime);
 
-        UpdateTimers(deltaTime);
+        if (_hasAttackSlot && !RaidThreatDirector.TryRenewAttackSlot(_entityId))
+            ReleaseAttackSlot(blackboard);
 
-        if (_hasToken && (!CombatTokenDirector.Instance ||
-            !CombatTokenDirector.Instance.TryRenewToken(_entityId, _tokenType)))
+        // No visible or known live target: chase the last remembered position cleanly.
+        if (!blackboard.Target)
         {
-            ReleaseTokenIfHeld();
-            blackboard.SetCombatIntent(false, blackboard.InCover, blackboard.CoverPosition);
-            if (_activeCover && _activeCover.Height == CoverHeight.High && _activePeekDirection != CoverPeekDirection.None)
-                BeginReturnToAnchor(blackboard, config);
-            else if (_stance == CombatStance.Firing)
-                _stance = CombatStance.FlankingInOpen;
+            AbandonCover(blackboard);
+            if (blackboard.HasTargetPosition)
+                blackboard.SetMoveDestination(blackboard.TargetPosition, movement.CombatRunSpeed);
+            return;
         }
 
-        if (!ValidateLineOfSightAndTarget(blackboard, config))
+        // Anti-stall rule: if LOS stays blocked for > 2.5s (e.g. player moved behind pillar or wall),
+        // immediately break cover and flank/advance so cops never freeze behind walls.
+        if (_blockedLosTimer >= BlockedLosAbandonSeconds)
+        {
+            _blockedLosTimer = 0f;
+            if (IsUsingCover)
+            {
+                AbandonCover(blackboard);
+                _coverRetryTimer = CoverRetryCooldown;
+            }
+            BeginFlankOrAdvance(blackboard, movement);
             return;
+        }
 
-        ValidateCoverIntegrity(blackboard);
+        if (IsUsingCover)
+            CheckCoverSafety(blackboard, movement);
 
         switch (_stance)
         {
-            case CombatStance.InCover:
-                ExecuteCoverStance(blackboard, config);
-                break;
-
             case CombatStance.MovingToCover:
-                ExecuteMovingToCoverStance(blackboard, config);
+                UpdateMovingToCover(blackboard);
                 break;
-
-            case CombatStance.Firing:
-                ExecuteFiringStance(blackboard, config);
+            case CombatStance.InCover:
+                UpdateInCover(blackboard, movement);
                 break;
-
-            case CombatStance.FlankingInOpen:
-                ExecuteFlankingStance(blackboard, config);
+            case CombatStance.PeekingFromCover:
+                UpdatePeekingFromCover(blackboard, movement);
+                break;
+            case CombatStance.Engaging:
+                UpdateEngaging(blackboard, movement);
+                break;
+            case CombatStance.Flanking:
+                UpdateFlanking(blackboard, movement);
                 break;
         }
     }
 
-    private void UpdateTimers(float deltaTime)
+    public void OnExit(AIBlackboard blackboard)
     {
-        if (_tokenCooldownTimer > 0f)
-            _tokenCooldownTimer -= deltaTime;
-        if (_reflankTimer > 0f)
-            _reflankTimer -= deltaTime;
-        if (_coverCheckTimer > 0f)
-            _coverCheckTimer -= deltaTime;
-        if (_peekCheckTimer > 0f)
-            _peekCheckTimer -= deltaTime;
-        if (_hasToken && (!_atPeekPosition || !_blackboard.HasLineOfSight))
-            _peekAttemptTimer -= deltaTime;
-        if (_returningToAnchor)
-            _returnTimer -= deltaTime;
+        if (_weaponExecutor)
+            _weaponExecutor.OnBurstCompleted -= _burstCompletedHandler;
+
+        ReleaseAttackSlot(blackboard);
+        ReleaseCover();
+        blackboard.SetCoverStance(false, CoverHeight.Low, CoverPeekDirection.None);
+        blackboard.SetCombatIntent(false);
+        blackboard.ClearMoveDestination();
+        _blackboard = null;
     }
 
-    private bool ValidateLineOfSightAndTarget(AIBlackboard blackboard, AIMovementConfig config)
+    private void TickTimers(AIBlackboard blackboard, float deltaTime)
     {
-        if (!blackboard.Target)
-        {
-            ReleaseTokenIfHeld();
-            ReleaseCoverIfReserved();
-            blackboard.SetCoverStance(false, CoverHeight.Low);
-            blackboard.SetCombatIntent(false);
-            _stance = CombatStance.FlankingInOpen;
-        }
+        if (_burstPauseTimer > 0f) _burstPauseTimer -= deltaTime;
+        if (_reflankTimer > 0f) _reflankTimer -= deltaTime;
+        if (_coverCheckTimer > 0f) _coverCheckTimer -= deltaTime;
+        if (_coverRetryTimer > 0f) _coverRetryTimer -= deltaTime;
 
-        bool isUsingCover = _stance is CombatStance.InCover or CombatStance.MovingToCover;
-        if ((!blackboard.Target || !blackboard.HasLineOfSight) && !isUsingCover)
-        {
-            ReleaseTokenIfHeld();
-            blackboard.SetCombatIntent(false);
-            if (blackboard.TargetPosition != Vector3.zero)
-            {
-                blackboard.SetMoveDestination(blackboard.TargetPosition, config.CombatRunSpeed);
-            }
-            return false;
-        }
+        bool canCurrentlyShootTarget = blackboard.HasLineOfSight &&
+            (!_weaponExecutor || (_weaponExecutor.TryGetFiringGeometry(out var m, out var a) && _weaponExecutor.HasClearFiringLine(m, a)));
 
-        return true;
+        // Count blocked LOS whenever we're trying to fight/peek or chasing in the open without sight.
+        bool tryingToFight = _stance is CombatStance.Engaging or CombatStance.PeekingFromCover or CombatStance.Flanking ||
+                             (_stance == CombatStance.InCover && _burstPauseTimer <= 0f);
+
+        if (tryingToFight && !canCurrentlyShootTarget)
+            _blockedLosTimer += deltaTime;
+        else if (canCurrentlyShootTarget)
+            _blockedLosTimer = 0f;
     }
 
-    private void DecideOpenFieldTactics(AIBlackboard blackboard, AIMovementConfig config)
+    private void ChooseInitialStance(AIBlackboard blackboard)
     {
-        if (_tokenCooldownTimer <= 0f && CombatTokenDirector.Instance &&
-            blackboard.Target && CombatTokenDirector.Instance.TryAcquireToken(_entityId, _tokenType))
+        var movement = blackboard.ArchetypeConfig.MovementConfig;
+
+        if (_burstPauseTimer <= 0f && blackboard.HasLineOfSight && RaidThreatDirector.TryAcquireAttackSlot(_entityId))
         {
-            _hasToken = true;
-            _stance = CombatStance.Firing;
+            _hasAttackSlot = true;
+            _stance = CombatStance.Engaging;
             return;
         }
 
-        var archetypeConfig = blackboard.ArchetypeConfig;
+        if (TryTakeViableCover(blackboard, movement))
+            return;
 
-        if (archetypeConfig.CanUseCover && blackboard.Target && CoverScoringEngine.TryFindBestCover(
+        BeginFlankOrAdvance(blackboard, movement);
+    }
+
+    private bool TryTakeViableCover(AIBlackboard blackboard, AIMovementConfig movement)
+    {
+        var archetype = blackboard.ArchetypeConfig;
+        if (!archetype.CanUseCover || _coverRetryTimer > 0f || !blackboard.TargetTransform)
+            return false;
+
+        if (!CoverScoringEngine.TryFindBestCover(
                 blackboard.AgentPosition,
                 blackboard.TargetTransform,
                 _entityId,
-                archetypeConfig.MovementConfig,
-                archetypeConfig.CoverConfig,
-                out var cover))
+                movement,
+                archetype.CoverConfig,
+                out CoverPoint cover))
+            return false;
+
+        // Only take high cover if it actually has a lateral peek angle; low cover can always shoot over.
+        if (cover.Height == CoverHeight.High && cover.PeekDirections == CoverPeekDirection.None)
         {
-            _activeCover = cover;
-            blackboard.SetMoveDestination(_activeCover.Position, config.CombatRunSpeed);
-            _stance = CombatStance.MovingToCover;
-            return;
+            cover.Release(_entityId);
+            return false;
         }
 
-        _stance = CombatStance.FlankingInOpen;
+        _activeCover = cover;
+        _peekDirection = CoverPeekDirection.None;
+        blackboard.SetMoveDestination(_activeCover.Position, movement.CombatRunSpeed);
+        blackboard.SetCombatIntent(false);
+        _stance = CombatStance.MovingToCover;
+        return true;
     }
 
-    private void ValidateCoverIntegrity(AIBlackboard blackboard)
+    private void CheckCoverSafety(AIBlackboard blackboard, AIMovementConfig movement)
     {
         if (_coverCheckTimer > 0f)
             return;
 
         _coverCheckTimer = blackboard.ArchetypeConfig.CombatTuning.CoverCheckInterval;
 
-
-        if (_stance is not (CombatStance.InCover or CombatStance.MovingToCover))
-            return;
-
-        var archetypeConfig = blackboard.ArchetypeConfig;
-
-        if (!archetypeConfig.CanUseCover || !_activeCover || !_activeCover.isActiveAndEnabled ||
-            !_activeCover.TryReserve(_entityId))
+        if (!_activeCover || !_activeCover.isActiveAndEnabled || !_activeCover.TryReserve(_entityId))
         {
             AbandonCover(blackboard);
             return;
         }
 
-        if (CoverScoringEngine.IsThreatOccluded(_activeCover, blackboard.TargetPosition,
-                archetypeConfig.CoverConfig.ObstacleMask)) return;
+        // Player rushed too close or flanked behind our cover wall: break cover and fight!
+        bool playerTooClose = blackboard.DistanceToTarget < movement.MinCombatDistance * 0.75f;
+        bool coverCompromised = !CoverScoringEngine.IsThreatOccluded(_activeCover, blackboard.TargetPosition,
+            blackboard.ArchetypeConfig.CoverConfig.ObstacleMask);
 
-        AbandonCover(blackboard);
-    }
-
-    private void AbandonCover(AIBlackboard blackboard)
-    {
-        ReleaseTokenIfHeld();
-        ReleaseCoverIfReserved();
-        blackboard.ClearMoveDestination();
-        blackboard.SetCoverStance(false, CoverHeight.Low);
-        blackboard.SetCombatIntent(false);
-        _activePeekDirection = CoverPeekDirection.None;
-        _atPeekPosition = false;
-        _returningToAnchor = false;
-        _peekCheckTimer = 0f;
-        _reflankTimer = 0f;
-        _stance = CombatStance.FlankingInOpen;
-    }
-
-    private void ExecuteMovingToCoverStance(AIBlackboard blackboard, AIMovementConfig config)
-    {
-        if (_stance != CombatStance.MovingToCover || !_activeCover)
-            return;
-
-        if (blackboard.MoveStatus == Project.AI.Locomotion.MovementStatus.Failed)
+        if (playerTooClose || coverCompromised)
         {
             AbandonCover(blackboard);
+            BeginFlankOrAdvance(blackboard, movement);
+        }
+    }
+
+    private void UpdateMovingToCover(AIBlackboard blackboard)
+    {
+        if (blackboard.MoveStatus == MovementStatus.Failed)
+        {
+            AbandonCover(blackboard);
+            _coverRetryTimer = CoverRetryCooldown;
             return;
         }
+
         if (blackboard.IsAtDestination)
         {
             blackboard.ClearMoveDestination();
-            blackboard.SetCombatIntent(false, true, _activeCover.Position);
+            blackboard.SetCombatIntent(false, inCover: true, _activeCover.Position);
             _stance = CombatStance.InCover;
         }
     }
 
-    private void ExecuteCoverStance(AIBlackboard blackboard, AIMovementConfig config)
+    private void UpdateInCover(AIBlackboard blackboard, AIMovementConfig movement)
     {
-        if (!_activeCover)
+        blackboard.SetCoverStance(false, _activeCover.Height, CoverPeekDirection.None);
+        blackboard.SetCombatIntent(false, inCover: true, _activeCover.Position);
+
+        if (_burstPauseTimer > 0f)
             return;
-        if (_activeCover.Height == CoverHeight.High)
-        {
-            ExecuteHighCoverStance(blackboard, config);
+
+        if (!_hasAttackSlot && !RaidThreatDirector.TryAcquireAttackSlot(_entityId))
             return;
-        }
-        if (!_hasToken && _tokenCooldownTimer <= 0f && CombatTokenDirector.Instance)
-            _hasToken = CombatTokenDirector.Instance.TryAcquireToken(_entityId, _tokenType);
-        blackboard.ClearMoveDestination();
-        blackboard.SetCoverStance(_hasToken, CoverHeight.Low,
-            _hasToken ? CoverPeekDirection.Over : CoverPeekDirection.None);
-        blackboard.SetCombatIntent(_hasToken, true, _activeCover.Position);
-    }
-    private void ExecuteHighCoverStance(AIBlackboard blackboard, AIMovementConfig movement)
-    {
-        var settings = blackboard.ArchetypeConfig.CoverExecutionConfig;
-        if (_returningToAnchor)
+
+        _hasAttackSlot = true;
+
+        if (_activeCover.Height == CoverHeight.Low)
         {
-            UpdateReturnToCover(blackboard);
+            _peekDirection = CoverPeekDirection.Over;
+            blackboard.ClearMoveDestination();
+            _stance = CombatStance.PeekingFromCover;
             return;
         }
 
-        if (_hasToken)
+        // High cover: step to the closest valid lateral peek side.
+        if (TryPickLateralPeek(_activeCover, blackboard.TargetPosition, out CoverPeekDirection dir, out Vector3 peekPos))
         {
-            UpdateActivePeek(blackboard, movement);
-            return;
+            _peekDirection = dir;
+            blackboard.SetMoveDestination(peekPos, movement.InvestigateSpeed);
+            _stance = CombatStance.PeekingFromCover;
         }
-
-        blackboard.SetCoverStance(false, CoverHeight.High);
-        blackboard.SetCombatIntent(false, true, _activeCover.Position);
-        if ((blackboard.AgentPosition - _activeCover.Position).sqrMagnitude > settings.ArrivalTolerance * settings.ArrivalTolerance)
-        {
-            BeginReturnToAnchor(blackboard, movement);
-            return;
-        }
-        if (_tokenCooldownTimer > 0f || _peekCheckTimer > 0f)
-            return;
-
-        _peekCheckTimer = settings.ValidationInterval;
-        bool rightValid = _peekValidator.TryValidate(_activeCover, CoverPeekDirection.Right, blackboard, _cachedAgent,
-            _cachedWeaponExecutor, out var right, out _);
-        bool leftValid = _peekValidator.TryValidate(_activeCover, CoverPeekDirection.Left, blackboard, _cachedAgent,
-            _cachedWeaponExecutor, out var left, out _);
-        if (!rightValid && !leftValid)
-        {
-            _tokenCooldownTimer = settings.RetryDelay;
-            return;
-        }
-        var selected = rightValid ? right : left;
-        if (rightValid && leftValid &&
-            (left.Destination - _activeCover.Position).sqrMagnitude < (right.Destination - _activeCover.Position).sqrMagnitude)
-            selected = left;
-        if (!CombatTokenDirector.Instance || !CombatTokenDirector.Instance.TryAcquireToken(_entityId, _tokenType))
-            return;
-
-        _hasToken = true;
-        _activePeekDirection = selected.Direction;
-        _cachedPeekDestination = selected.Destination;
-        _atPeekPosition = false;
-        _peekAttemptTimer = settings.ApproachTimeout;
-        blackboard.SetMoveDestination(_cachedPeekDestination, movement.InvestigateSpeed);
-    }
-
-    private void UpdateReturnToCover(AIBlackboard blackboard)
-    {
-        blackboard.SetCombatIntent(false, true, _activeCover.Position);
-        if (blackboard.MoveStatus == Project.AI.Locomotion.MovementStatus.Failed || _returnTimer <= 0f)
+        else
         {
             AbandonCover(blackboard);
-            return;
-        }
-        if (blackboard.IsAtDestination)
-        {
-            blackboard.ClearMoveDestination();
-            _returningToAnchor = false;
+            _coverRetryTimer = CoverRetryCooldown;
+            BeginFlankOrAdvance(blackboard, movement);
         }
     }
 
-    private void UpdateActivePeek(AIBlackboard blackboard, AIMovementConfig movement)
+    private void UpdatePeekingFromCover(AIBlackboard blackboard, AIMovementConfig movement)
     {
-        var settings = blackboard.ArchetypeConfig.CoverExecutionConfig;
-        if (blackboard.MoveStatus == Project.AI.Locomotion.MovementStatus.Failed || _peekAttemptTimer <= 0f)
+        if (!_hasAttackSlot)
         {
-            BeginReturnToAnchor(blackboard, movement);
+            ReturnToCoverAnchor(blackboard, movement);
             return;
         }
-        if (_peekCheckTimer <= 0f)
+
+        if (_activeCover.Height == CoverHeight.Low)
         {
-            _peekCheckTimer = settings.ValidationInterval;
-            if (!_peekValidator.TryValidate(_activeCover, _activePeekDirection, blackboard, _cachedAgent,
-                    _cachedWeaponExecutor, out var refreshed, out _) ||
-                (refreshed.Destination - _cachedPeekDestination).sqrMagnitude > settings.ArrivalTolerance * settings.ArrivalTolerance)
+            blackboard.SetCoverStance(true, CoverHeight.Low, CoverPeekDirection.Over);
+            blackboard.SetCombatIntent(true, inCover: true, _activeCover.Position);
+            return;
+        }
+
+        if (blackboard.MoveStatus == MovementStatus.Failed)
+        {
+            AbandonCover(blackboard);
+            _coverRetryTimer = CoverRetryCooldown;
+            BeginFlankOrAdvance(blackboard, movement);
+            return;
+        }
+
+        bool readyToShoot = !blackboard.HasMoveDestination || blackboard.IsAtDestination || blackboard.HasLineOfSight;
+        if (blackboard.IsAtDestination)
+            blackboard.ClearMoveDestination();
+
+        blackboard.SetCoverStance(readyToShoot, CoverHeight.High, _peekDirection);
+        blackboard.SetCombatIntent(readyToShoot, inCover: true, _activeCover.Position);
+    }
+
+    private void ReturnToCoverAnchor(AIBlackboard blackboard, AIMovementConfig movement)
+    {
+        _peekDirection = CoverPeekDirection.None;
+        blackboard.SetCoverStance(false, _activeCover.Height, CoverPeekDirection.None);
+        blackboard.SetCombatIntent(false, inCover: true, _activeCover.Position);
+
+        if (_activeCover.Height == CoverHeight.High)
+            blackboard.SetMoveDestination(_activeCover.Position, movement.InvestigateSpeed);
+
+        _stance = CombatStance.InCover;
+    }
+
+    private void UpdateEngaging(AIBlackboard blackboard, AIMovementConfig movement)
+    {
+        if (!blackboard.HasLineOfSight)
+        {
+            blackboard.SetCombatIntent(false);
+            if (blackboard.HasTargetPosition)
+                blackboard.SetMoveDestination(blackboard.TargetPosition, movement.CombatRunSpeed);
+            return;
+        }
+
+        if (!_hasAttackSlot)
+        {
+            if (_burstPauseTimer <= 0f && RaidThreatDirector.TryAcquireAttackSlot(_entityId))
+                _hasAttackSlot = true;
+            else
             {
-                BeginReturnToAnchor(blackboard, movement);
+                if (!TryTakeViableCover(blackboard, movement))
+                    BeginFlankOrAdvance(blackboard, movement);
                 return;
             }
         }
-        if (!_atPeekPosition && blackboard.IsAtDestination)
-        {
+
+        blackboard.SetCombatIntent(true);
+
+        if (blackboard.DistanceToTarget > movement.MaxCombatDistance)
+            blackboard.SetMoveDestination(blackboard.TargetPosition, movement.CombatRunSpeed);
+        else if (blackboard.DistanceToTarget < movement.MinCombatDistance)
+            StepBackFromTarget(blackboard, movement);
+        else
             blackboard.ClearMoveDestination();
-            _atPeekPosition = true;
-            _peekAttemptTimer = settings.ApproachTimeout;
-        }
-        if (_atPeekPosition &&
-            (blackboard.AgentPosition - _cachedPeekDestination).sqrMagnitude > settings.ArrivalTolerance * settings.ArrivalTolerance)
+    }
+
+    private void UpdateFlanking(AIBlackboard blackboard, AIMovementConfig movement)
+    {
+        blackboard.SetCombatIntent(false);
+
+        if (_burstPauseTimer <= 0f && blackboard.HasLineOfSight && RaidThreatDirector.TryAcquireAttackSlot(_entityId))
         {
-            BeginReturnToAnchor(blackboard, movement);
+            _hasAttackSlot = true;
+            _stance = CombatStance.Engaging;
             return;
         }
-        blackboard.SetCoverStance(_atPeekPosition, CoverHeight.High, _activePeekDirection);
-        blackboard.SetCombatIntent(_atPeekPosition, true, _activeCover.Position);
+
+        if (_reflankTimer <= 0f || blackboard.IsAtDestination || blackboard.MoveStatus == MovementStatus.Failed)
+        {
+            if (TryTakeViableCover(blackboard, movement))
+                return;
+
+            BeginFlankOrAdvance(blackboard, movement);
+        }
     }
 
-    private void BeginReturnToAnchor(AIBlackboard blackboard, AIMovementConfig movement)
+    private void BeginFlankOrAdvance(AIBlackboard blackboard, AIMovementConfig movement)
     {
-        ReleaseTokenIfHeld();
-        _activePeekDirection = CoverPeekDirection.None;
-        _atPeekPosition = false;
-        blackboard.SetCoverStance(false, CoverHeight.High);
-        blackboard.SetCombatIntent(false, true, _activeCover.Position);
-        blackboard.ClearMoveDestination();
-        blackboard.SetMoveDestination(_activeCover.Position, movement.InvestigateSpeed);
-        _returningToAnchor = true;
-        _returnTimer = blackboard.ArchetypeConfig.CoverExecutionConfig.ReturnTimeout;
-        _tokenCooldownTimer = Mathf.Max(_tokenCooldownTimer, blackboard.ArchetypeConfig.CoverExecutionConfig.RetryDelay);
+        _stance = CombatStance.Flanking;
+        blackboard.SetCombatIntent(false);
+
+        var tuning = blackboard.ArchetypeConfig.CombatTuning;
+        _reflankTimer = Random.Range(tuning.ReflankMinDelay, tuning.ReflankMaxDelay);
+
+        Vector3 dest = blackboard.HasLineOfSight
+            ? CalculateFlankPosition(blackboard, movement)
+            : blackboard.TargetPosition;
+
+        blackboard.SetMoveDestination(dest, movement.CombatRunSpeed);
     }
 
-    public void OnExit(AIBlackboard blackboard)
+    private void HandleBurstCompleted()
     {
-        if (_cachedWeaponExecutor)
-            _cachedWeaponExecutor.OnBurstCompleted -= _burstCompletedHandler;
+        if (_blackboard == null)
+            return;
 
-        ReleaseTokenIfHeld();
-        ReleaseCoverIfReserved();
+        var weapon = _blackboard.ArchetypeConfig.WeaponConfig;
+        _burstPauseTimer = Random.Range(weapon.MinBurstPause, weapon.MaxBurstPause);
+        ReleaseAttackSlot(_blackboard);
 
-        blackboard.SetCoverStance(isPeeking: false, CoverHeight.Low, CoverPeekDirection.None);
+        if (_activeCover && _stance == CombatStance.PeekingFromCover)
+        {
+            ReturnToCoverAnchor(_blackboard, _blackboard.ArchetypeConfig.MovementConfig);
+        }
+        else if (_stance == CombatStance.Engaging)
+        {
+            if (!TryTakeViableCover(_blackboard, _blackboard.ArchetypeConfig.MovementConfig))
+                BeginFlankOrAdvance(_blackboard, _blackboard.ArchetypeConfig.MovementConfig);
+        }
+    }
+
+    private void AbandonCover(AIBlackboard blackboard)
+    {
+        ReleaseAttackSlot(blackboard);
+        ReleaseCover();
+        _peekDirection = CoverPeekDirection.None;
+        blackboard.SetCoverStance(false, CoverHeight.Low, CoverPeekDirection.None);
         blackboard.SetCombatIntent(false);
         blackboard.ClearMoveDestination();
-        _activePeekDirection = CoverPeekDirection.None;
-        _atPeekPosition = false;
-        _returningToAnchor = false;
-        _blackboard = null;
+        _stance = CombatStance.Flanking;
     }
 
-    private void ReleaseCoverIfReserved()
+    private void ReleaseAttackSlot(AIBlackboard blackboard)
+    {
+        if (_hasAttackSlot)
+            RaidThreatDirector.ReleaseAttackSlot(_entityId);
+        _hasAttackSlot = false;
+        if (blackboard)
+            blackboard.SetCombatIntent(false, blackboard.InCover, blackboard.CoverPosition);
+    }
+
+    private void ReleaseCover()
     {
         if (_activeCover)
             _activeCover.Release(_entityId);
         _activeCover = null;
     }
 
-    private void HandleBurstCompleted()
+    private static bool TryPickLateralPeek(CoverPoint cover, Vector3 targetPos, out CoverPeekDirection direction, out Vector3 destination)
     {
-        ReleaseTokenIfHeld();
-        var weaponConfig = _blackboard.ArchetypeConfig.WeaponConfig;
-        _tokenCooldownTimer = Random.Range(weaponConfig.MinBurstPause, weaponConfig.MaxBurstPause);
-        _blackboard.SetCombatIntent(false, _blackboard.InCover, _blackboard.CoverPosition);
-        _activePeekDirection = CoverPeekDirection.None;
+        bool hasLeft = cover.TryGetPeekDestination(CoverPeekDirection.Left, out Vector3 leftPos);
+        bool hasRight = cover.TryGetPeekDestination(CoverPeekDirection.Right, out Vector3 rightPos);
 
-        if (_activeCover && _activeCover.Height == CoverHeight.High && _stance == CombatStance.InCover)
-            BeginReturnToAnchor(_blackboard, _blackboard.ArchetypeConfig.MovementConfig);
-
-        if (_stance == CombatStance.Firing)
+        if (hasLeft && hasRight)
         {
-            _stance = CombatStance.FlankingInOpen;
+            bool leftCloserToTarget = (leftPos - targetPos).sqrMagnitude < (rightPos - targetPos).sqrMagnitude;
+            direction = leftCloserToTarget ? CoverPeekDirection.Left : CoverPeekDirection.Right;
+            destination = leftCloserToTarget ? leftPos : rightPos;
+            return true;
         }
+
+        if (hasRight) { direction = CoverPeekDirection.Right; destination = rightPos; return true; }
+        if (hasLeft) { direction = CoverPeekDirection.Left; destination = leftPos; return true; }
+
+        direction = CoverPeekDirection.None;
+        destination = default;
+        return false;
     }
 
-    private void ReleaseTokenIfHeld()
+    private static Vector3 CalculateFlankPosition(AIBlackboard blackboard, AIMovementConfig movement)
     {
-        if (_hasToken && CombatTokenDirector.Instance)
-        {
-            CombatTokenDirector.Instance.ReleaseToken(_entityId, _tokenType);
-        }
-        _hasToken = false;
-    }
-
-    private void ExecuteFiringStance(AIBlackboard blackboard, AIMovementConfig config)
-    {
-        blackboard.SetCombatIntent(true);
-
-        if (blackboard.DistanceToTarget > config.MaxCombatDistance)
-            blackboard.SetMoveDestination(blackboard.TargetPosition, config.CombatRunSpeed);
-        else if (blackboard.DistanceToTarget < config.MinCombatDistance)
-            ExecuteRetreat(blackboard, config);
-        else
-            blackboard.ClearMoveDestination();
-    }
-
-    private void ExecuteFlankingStance(AIBlackboard blackboard, AIMovementConfig config)
-    {
-        blackboard.SetCombatIntent(false);
-
-        var archetypeConfig = blackboard.ArchetypeConfig;
-        if (_reflankTimer <= 0f)
-        {
-            DecideOpenFieldTactics(blackboard, archetypeConfig.MovementConfig);
-            if (_stance != CombatStance.FlankingInOpen)
-                return;
-
-            var tuning = archetypeConfig.CombatTuning;
-            _reflankTimer = Random.Range(tuning.ReflankMinDelay, tuning.ReflankMaxDelay);
-            Vector3 flankDestination = CalculateFlankPosition(blackboard, config);
-            blackboard.SetMoveDestination(flankDestination, config.CombatRunSpeed);
-        }
-    }
-
-    private Vector3 CalculateFlankPosition(AIBlackboard blackboard, AIMovementConfig config)
-    {
-        Vector3 toSelf = blackboard.transform.position - blackboard.TargetPosition;
+        Vector3 toSelf = blackboard.AgentPosition - blackboard.TargetPosition;
         toSelf.y = 0f;
-
-        if (toSelf.sqrMagnitude < 0.01f)
-            toSelf = -blackboard.transform.forward;
-        else
-            toSelf.Normalize();
+        toSelf = toSelf.sqrMagnitude > 0.01f ? toSelf.normalized : -blackboard.transform.forward;
 
         var tuning = blackboard.ArchetypeConfig.CombatTuning;
-        float flankAngle = (blackboard.gameObject.GetEntityId().GetHashCode() % 2 == 0 ? 1f : -1f) * tuning.FlankAngleDegrees;
-        Vector3 flankDir = Quaternion.Euler(0f, flankAngle, 0f) * toSelf;
+        float side = (blackboard.gameObject.GetEntityId().GetHashCode() % 2 == 0 ? 1f : -1f);
+        Vector3 flankDir = Quaternion.Euler(0f, side * tuning.FlankAngleDegrees, 0f) * toSelf;
+        Vector3 desired = blackboard.TargetPosition + flankDir * movement.IdealCombatDistance;
 
-        Vector3 desiredPosition = blackboard.TargetPosition + flankDir * config.IdealCombatDistance;
-
-        if (NavMesh.SamplePosition(desiredPosition, out var hit, tuning.FlankSampleRadius, NavMesh.AllAreas))
-        {
-            return hit.position;
-        }
-
-        return blackboard.transform.position;
+        return NavMesh.SamplePosition(desired, out NavMeshHit hit, tuning.FlankSampleRadius, NavMesh.AllAreas)
+            ? hit.position
+            : blackboard.TargetPosition;
     }
 
-    private void ExecuteRetreat(AIBlackboard blackboard, AIMovementConfig config)
+    private static void StepBackFromTarget(AIBlackboard blackboard, AIMovementConfig movement)
     {
-        Vector3 dirAwayFromTarget = blackboard.transform.position - blackboard.TargetPosition;
-
-        dirAwayFromTarget.y = 0f;
-        if (dirAwayFromTarget.sqrMagnitude > 0.001f)
-        {
-            dirAwayFromTarget.Normalize();
-        }
-        else
-        {
-            dirAwayFromTarget = -blackboard.transform.forward;
-        }
+        Vector3 away = blackboard.AgentPosition - blackboard.TargetPosition;
+        away.y = 0f;
+        away = away.sqrMagnitude > 0.001f ? away.normalized : -blackboard.transform.forward;
 
         var tuning = blackboard.ArchetypeConfig.CombatTuning;
-        Vector3 desiredRetreatPoint = blackboard.transform.position + dirAwayFromTarget * tuning.RetreatStepDistance;
-
-        if (NavMesh.SamplePosition(desiredRetreatPoint, out var hit, tuning.RetreatSampleRadius, NavMesh.AllAreas))
-            blackboard.SetMoveDestination(hit.position, config.CombatRunSpeed);
+        Vector3 desired = blackboard.AgentPosition + away * tuning.RetreatStepDistance;
+        if (NavMesh.SamplePosition(desired, out NavMeshHit hit, tuning.RetreatSampleRadius, NavMesh.AllAreas))
+            blackboard.SetMoveDestination(hit.position, movement.CombatRunSpeed);
     }
 }
 }

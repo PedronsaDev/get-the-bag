@@ -431,7 +431,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &1143646212452330466
@@ -1107,7 +1107,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &3606772196738273186
@@ -1129,7 +1129,6 @@ GameObject:
   - component: {fileID: 6163823500954104847}
   - component: {fileID: 550156632301374662}
   - component: {fileID: 7967715557388823119}
-  - component: {fileID: 5245916448587553453}
   - component: {fileID: 6099430896989568635}
   - component: {fileID: 5938556436392441228}
   m_Layer: 6
@@ -1193,8 +1192,11 @@ MonoBehaviour:
   _patrolRoute: {fileID: 0}
   _target: {fileID: 0}
   _targetPosition: {x: 0, y: 0, z: 0}
+  _hasTargetPosition: 0
   _hasLineOfSight: 0
   _distanceToTarget: 0
+  _suspicionLevel: 0
+  _lastSeenTimestamp: 0
   _alertState: 0
   _moveDestination: {x: 0, y: 0, z: 0}
   _hasMoveDestination: 0
@@ -1246,17 +1248,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d7f82099e12eb74abd96050bf638415, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.AI::Project.AI.Locomotion.AINavMeshLocomotion
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
   _blackboard: {fileID: 8628554519190311169}
   _agent: {fileID: 6565951066303156074}
   _repathInterval: 0.2
@@ -1272,20 +1263,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f5da3d89c483c5b43ab4569c84d3f0eb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.AI::Project.AI.Perception.AIVisionSensor
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
   _blackboard: {fileID: 8628554519190311169}
-  _visionTickInterval: 0.1
   _targetMemory: {fileID: 1202141920020244360}
+  _visionTickInterval: 0.1
 --- !u!114 &1202141920020244360
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1298,17 +1278,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a1e4867517ae604797de136eaa7b1ec, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.AI::Project.AI.Perception.AITargetMemory
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
   _baseDetectionRate: 3.5
   _decayRate: 0.25
   _searchDuration: 5
@@ -1339,17 +1308,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7d22768c3ea0a6841a450884bd8c681c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.AI::Project.AI.Locomotion.AIAimLookController
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
   _blackboard: {fileID: 8628554519190311169}
   _agent: {fileID: 6565951066303156074}
   _turnSpeedDegrees: 360
@@ -1367,20 +1325,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: db01e865b7e00c145ad6dda1f34e1341, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.AI::Project.AI.Combat.AIWeaponExecutor
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
   _blackboard: {fileID: 8628554519190311169}
   _aimController: {fileID: 6163823500954104847}
   _muzzlePoint: {fileID: 3559181453951572445}
+  _muzzleFlash: {fileID: 0}
+  _fireAudioSource: {fileID: 0}
+  _fireClip: {fileID: 0}
 --- !u!114 &7967715557388823119
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1397,56 +1347,7 @@ MonoBehaviour:
   _ragdoll: {fileID: 6145527569932315764}
   _agent: {fileID: 6565951066303156074}
   _corpse: {fileID: 0}
---- !u!114 &5245916448587553453
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3606772196738273186}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d497b70c6fb6adc46b663609bee66dfd, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: PurrNet.Runtime::PurrNet.NetworkRigidbody
-  _networkRules: {fileID: 0}
-  _visitiblityRules: {fileID: 0}
-  _isSetup: 0
-  _prefabId: -2147483648
-  _hasPrefabScope: 0
-  _prefabScope: 0
-  _componentIndex: -2147483648
-  _shouldBePooled: 0
-  _parent: {fileID: 0}
-  _invertedPathToNearestParent: 
-  _directChildren: []
-  _debugGizmos: 0
-  _debugTextOffset: 2
-  _ownerAuth: 1
-  _space: 0
-  _syncParent: 1
-  _syncVelocityRelativeToParent: 1
-  _useParentFramePositionError: 0
-  _interpolationDelay: 0.05
-  _autoInterpolationDelay: 1
-  _predictionFactor: 0
-  _maxExtrapolationDuration: 0.25
-  _positionStrength: 5
-  _correctionRange: 2
-  _rotationCorrection: 0
-  _rotationStrength: 12
-  _hardSnapDistance: 3
-  _resetLinearVelocityOnSnap: 0
-  _hardSnapAngle: 120
-  _resetAngularVelocityOnSnap: 0
-  _acceptableRotationError: 1
-  _stallRecoveryDelay: 0.25
-  _settledSnapPositionError: 0.01
-  _hardSnapOnStall: 0
-  _positionChangeThreshold: 0.001
-  _rotationChangeThreshold: 0.001
-  _velocityStopThreshold: 0.001
-  _settingsOverride: {fileID: 0}
+  _animator: {fileID: 0}
 --- !u!114 &6099430896989568635
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1911,7 +1812,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &4207450335369909737
@@ -2410,7 +2311,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &5434805034322956507
@@ -2588,7 +2489,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 1
-  _damageMultiplier: 1
+  _damageMultiplier: 2
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &5798669321158292680
@@ -2832,7 +2733,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &6415824504473251249
@@ -3334,7 +3235,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &7781997867202726942
@@ -3513,7 +3414,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &7845350220427530627
@@ -4094,7 +3995,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Project.Combat::Project.Combat.Hitbox
   _location: 3
-  _damageMultiplier: 1
+  _damageMultiplier: 0.75
   _flatDamageReduction: 0
   _targetHealth: {fileID: 4568959117068148467}
 --- !u!1 &9142542972134585956

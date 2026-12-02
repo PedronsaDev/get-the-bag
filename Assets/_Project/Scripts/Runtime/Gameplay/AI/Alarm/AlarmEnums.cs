@@ -8,9 +8,10 @@ public enum AlarmState : byte
 
 public enum AlarmReason : byte
 {
-    GuardAlerted,
-    BodyFound,
-    CivilianCall,
-    CivilianKilled
+    GuardAlerted = 0,
+    BodyFound = 1,
+    CivilianCall = 2,
+    CivilianKilled = 3,
+    CivilianEscaped = 4
 }
 }

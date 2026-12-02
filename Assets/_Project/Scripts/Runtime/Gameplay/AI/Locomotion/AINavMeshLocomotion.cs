@@ -1,13 +1,16 @@
 using Project.AI.Blackboard;
-using PurrNet;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace Project.AI.Locomotion
 {
+/// <summary>
+/// Server-driven NavMesh pathing component ticked by <see cref="Project.AI.Decision.AIBrain"/>.
+/// Plain MonoBehaviour (no NetworkBehaviour overhead); transforms replicate via NetworkTransform.
+/// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(NavMeshAgent))]
-public class AINavMeshLocomotion : NetworkBehaviour
+public class AINavMeshLocomotion : MonoBehaviour
 {
     private const float MinimumArrivalTolerance = 0.01f;
     private const float SnapDistance = 1f;
@@ -17,57 +20,62 @@ public class AINavMeshLocomotion : NetworkBehaviour
     [SerializeField] private NavMeshAgent _agent;
 
     [Header("Settings")]
-    [SerializeField] private float _repathInterval = 0.2f; // 5hz
+    [SerializeField] private float _repathInterval = 0.2f; // 5Hz
 
     private float _repathTimer;
     private Vector3 _lastSetDestination;
-
     private int _submittedRequestVersion;
     private int _submittedFrame;
     private bool _hasRequestedPath;
+    private bool _active;
 
     private void Awake()
     {
         if (!_blackboard)
             _blackboard = GetComponentInChildren<AIBlackboard>();
-
         if (!_agent)
             _agent = GetComponent<NavMeshAgent>();
     }
 
-    protected override void OnSpawned()
+    public void ActivateServer()
     {
-        if (!isServer || !_blackboard || !_blackboard.TryInitializeArchetype() || !_agent)
+        if (!_blackboard)
+            _blackboard = GetComponentInChildren<AIBlackboard>();
+        if (!_agent)
+            _agent = GetComponent<NavMeshAgent>();
+
+        if (!_blackboard || !_blackboard.IsArchetypeReady || !_agent)
         {
-            if (_agent)
-                _agent.enabled = false;
-            enabled = false;
+            DeactivateServer();
             return;
         }
 
+        _active = true;
         _agent.enabled = true;
-        enabled = true;
         ResetNavigation();
     }
 
-    protected override void OnDespawned()
+    public void DeactivateServer()
     {
         StopNavigation();
+        _active = false;
+        if (_agent)
+            _agent.enabled = false;
     }
 
-    private void OnDisable() => StopNavigation();
-
-    private void StopNavigation()
+    public void StopNavigation()
     {
-        if (isServer && _blackboard && _blackboard.HasMoveDestination)
+        if (_active && _blackboard && _blackboard.HasMoveDestination)
             _blackboard.ReportMoveResult(_blackboard.MoveRequestVersion, MovementStatus.Failed);
 
         ResetNavigation();
     }
 
+    private void OnDisable() => StopNavigation();
+
     private void ResetNavigation()
     {
-        if (isServer && _agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh)
+        if (_agent && _agent.isActiveAndEnabled && _agent.isOnNavMesh)
         {
             if (_agent.hasPath || _agent.pathPending)
                 _agent.ResetPath();
@@ -79,9 +87,9 @@ public class AINavMeshLocomotion : NetworkBehaviour
         _repathTimer = 0f;
     }
 
-    private void Update()
+    public void TickServer(float deltaTime)
     {
-        if (!isServer || !_blackboard || !_blackboard.IsArchetypeReady)
+        if (!_active || !_blackboard || !_blackboard.IsArchetypeReady)
             return;
 
         if (!_agent || !_agent.isActiveAndEnabled || !_agent.isOnNavMesh)
@@ -90,11 +98,11 @@ public class AINavMeshLocomotion : NetworkBehaviour
             return;
         }
 
-        UpdateNavigation();
+        UpdateNavigation(deltaTime);
         CheckArrival();
     }
 
-    private void UpdateNavigation()
+    private void UpdateNavigation(float deltaTime)
     {
         if (!_blackboard.HasMoveDestination || _blackboard.MoveStatus == MovementStatus.Failed)
         {
@@ -106,7 +114,7 @@ public class AINavMeshLocomotion : NetworkBehaviour
             _agent.speed = _blackboard.DesiredSpeed;
 
         if (_repathTimer > 0f)
-            _repathTimer -= Time.deltaTime;
+            _repathTimer -= deltaTime;
 
         bool needsSubmission = !_hasRequestedPath || _submittedRequestVersion != _blackboard.MoveRequestVersion;
         if (!needsSubmission || _repathTimer > 0f || _agent.pathPending)
@@ -123,7 +131,6 @@ public class AINavMeshLocomotion : NetworkBehaviour
         }
 
         _agent.isStopped = false;
-        // Measure arrival against the NavMesh point the agent can reach, not the raw destination.
         _lastSetDestination = NavMesh.SamplePosition(requestedDestination, out NavMeshHit onMesh, SnapDistance,
             NavMesh.AllAreas)
             ? onMesh.position
@@ -149,8 +156,9 @@ public class AINavMeshLocomotion : NetworkBehaviour
         }
 
         float stoppingDistance = Mathf.Max(_agent.stoppingDistance, MinimumArrivalTolerance);
-        float remainingDistance = _agent.hasPath ? _agent.remainingDistance :
-            Vector3.Distance(transform.position, _lastSetDestination);
+        float remainingDistance = _agent.hasPath
+            ? _agent.remainingDistance
+            : Vector3.Distance(transform.position, _lastSetDestination);
         if (float.IsNaN(remainingDistance) || remainingDistance < 0f ||
             (!_agent.hasPath && remainingDistance > stoppingDistance))
         {

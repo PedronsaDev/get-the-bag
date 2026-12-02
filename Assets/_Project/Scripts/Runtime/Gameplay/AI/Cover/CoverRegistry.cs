@@ -3,33 +3,22 @@ using UnityEngine;
 
 namespace Project.AI.Cover
 {
-public class CoverRegistry : MonoBehaviour
+/// <summary>
+/// Lightweight static spatial grid of active scene <see cref="CoverPoint"/>s.
+/// Zero MonoBehaviour or singleton scene object required.
+/// </summary>
+public static class CoverRegistry
 {
     private const float CellSize = 8f;
-
-    public static CoverRegistry Instance { get; private set; }
 
     private static readonly Dictionary<long, List<CoverPoint>> _cells = new();
     private static readonly Dictionary<CoverPoint, long> _cellOf = new();
 
     public static int Count => _cellOf.Count;
 
-    private void Awake()
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
     {
-        if (Instance && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        Instance = this;
-    }
-
-    private void OnDestroy()
-    {
-        if (Instance != this)
-            return;
-
-        Instance = null;
         _cells.Clear();
         _cellOf.Clear();
     }
@@ -52,7 +41,7 @@ public class CoverRegistry : MonoBehaviour
 
     public static void Unregister(CoverPoint point)
     {
-        if (!_cellOf.TryGetValue(point, out long key))
+        if (ReferenceEquals(point, null) || !_cellOf.TryGetValue(point, out long key))
             return;
 
         _cellOf.Remove(point);

@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Project.AI.Alarm;
+using Project.AI.Threat;
 using Project.AI.Waves;
 using Project.Core.Raid;
 using UnityEditor;
@@ -10,15 +12,15 @@ public class AssaultCoordinatorTests
 {
     private GameObject _prefab;
     private AIWaveConfig _config;
-    private AssaultCoordinator _coordinator;
+    private RaidThreatState _state;
 
     [SetUp]
     public void SetUp()
     {
-        _prefab = new GameObject("Coordinator Test Prefab");
+        _prefab = new GameObject("Threat Test Prefab");
         _config = ScriptableObject.CreateInstance<AIWaveConfig>();
 
-        // One enemy that costs 1, so the queue length equals the budget: 6 for assault 1, 9 for its final push.
+        // One enemy costing 1 -> queue length equals budget (6 for assault 1, 9 for final push).
         var serialized = new SerializedObject(_config);
         var entries = serialized.FindProperty("_entries");
         entries.arraySize = 1;
@@ -29,7 +31,7 @@ public class AssaultCoordinatorTests
         entry.FindPropertyRelative("FirstWave").intValue = 1;
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
-        _coordinator = new AssaultCoordinator(_config, new System.Random(1));
+        _state = new RaidThreatState(_config, new System.Random(1));
     }
 
     [TearDown]
@@ -39,44 +41,43 @@ public class AssaultCoordinatorTests
         Object.DestroyImmediate(_prefab);
     }
 
-    private void Advance(float seconds, RaidPhase raid, bool alarmed) => _coordinator.Advance(seconds, raid, alarmed, 1);
-
     private void RunToFirstAssault()
     {
-        Advance(0.1f, RaidPhase.Live, true);
-        Advance(46f, RaidPhase.Live, true);
+        _state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
+        _state.Advance(46f, RaidPhase.Live, 1);
     }
 
     [Test]
     public void IgnoresTheAlarmWhileTheLevelIsLoading()
     {
-        Advance(100f, RaidPhase.Loading, true);
+        _state.Advance(0f, RaidPhase.Loading, 1);
+        Assert.IsFalse(_state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero));
+        _state.Advance(100f, RaidPhase.Loading, 1);
 
-        Assert.AreEqual(AIWaveScheduler.Phase.Inactive, _coordinator.Scheduler.CurrentPhase);
-        Assert.AreEqual(ThreatPhase.Stealth, _coordinator.CurrentThreatPhase);
+        Assert.AreEqual(ThreatPhase.Stealth, _state.Phase);
     }
 
     [Test]
     public void StaysInStealthWithoutAnAlarm()
     {
         for (int i = 0; i < 5; i++)
-            Advance(100f, RaidPhase.Live, false);
+            _state.Advance(100f, RaidPhase.Live, 1);
 
-        Assert.AreEqual(ThreatPhase.Stealth, _coordinator.CurrentThreatPhase);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
+        Assert.AreEqual(ThreatPhase.Stealth, _state.Phase);
+        Assert.IsEmpty(_state.SpawnQueue);
     }
 
     [Test]
     public void AlarmWhileLive_CountsDownThenStartsAssaultOne()
     {
-        Advance(0.1f, RaidPhase.Live, true);
-        Assert.AreEqual(ThreatPhase.Alarmed, _coordinator.CurrentThreatPhase);
+        _state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
+        Assert.AreEqual(ThreatPhase.Alarmed, _state.Phase);
 
-        Advance(46f, RaidPhase.Live, true);
+        _state.Advance(46f, RaidPhase.Live, 1);
 
-        Assert.AreEqual(ThreatPhase.Assault, _coordinator.CurrentThreatPhase);
-        Assert.AreEqual(1, _coordinator.Scheduler.AssaultNumber);
-        Assert.AreEqual(6, _coordinator.SpawnQueue.Count);
+        Assert.AreEqual(ThreatPhase.Assault, _state.Phase);
+        Assert.AreEqual(1, _state.AssaultNumber);
+        Assert.AreEqual(6, _state.SpawnQueue.Count);
     }
 
     [Test]
@@ -84,10 +85,10 @@ public class AssaultCoordinatorTests
     {
         RunToFirstAssault();
 
-        Advance(91f, RaidPhase.Live, true);
+        _state.Advance(91f, RaidPhase.Live, 1);
 
-        Assert.AreEqual(ThreatPhase.Break, _coordinator.CurrentThreatPhase);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
+        Assert.AreEqual(ThreatPhase.Break, _state.Phase);
+        Assert.IsEmpty(_state.SpawnQueue);
     }
 
     [Test]
@@ -95,82 +96,84 @@ public class AssaultCoordinatorTests
     {
         RunToFirstAssault();
 
-        Advance(1f, RaidPhase.Extraction, true);
+        _state.Advance(1f, RaidPhase.Extraction, 1);
 
-        Assert.AreEqual(ThreatPhase.FinalPush, _coordinator.CurrentThreatPhase);
-        Assert.AreEqual(1, _coordinator.Scheduler.AssaultNumber);
-        Assert.AreEqual(9, _coordinator.SpawnQueue.Count, "6 points times 1.5.");
+        Assert.AreEqual(ThreatPhase.FinalPush, _state.Phase);
+        Assert.AreEqual(1, _state.AssaultNumber);
+        Assert.AreEqual(9, _state.SpawnQueue.Count, "6 points times 1.5.");
     }
 
     [Test]
     public void FinalPush_NeverGoesToBreak()
     {
         RunToFirstAssault();
-        Advance(1f, RaidPhase.Extraction, true);
+        _state.Advance(1f, RaidPhase.Extraction, 1);
 
         for (int i = 0; i < 20; i++)
         {
-            Advance(100f, RaidPhase.Extraction, true);
-            Assert.AreEqual(ThreatPhase.FinalPush, _coordinator.CurrentThreatPhase);
+            _state.Advance(100f, RaidPhase.Extraction, 1);
+            Assert.AreEqual(ThreatPhase.FinalPush, _state.Phase);
         }
     }
 
     [Test]
     public void Extraction_WithoutAnAlarm_StaysQuiet()
     {
-        Advance(10f, RaidPhase.Extraction, false);
+        _state.Advance(10f, RaidPhase.Extraction, 1);
 
-        Assert.AreEqual(ThreatPhase.Stealth, _coordinator.CurrentThreatPhase);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
+        Assert.AreEqual(ThreatPhase.Stealth, _state.Phase);
+        Assert.IsEmpty(_state.SpawnQueue);
     }
 
     [Test]
     public void AlarmRaisedDuringExtraction_GoesStraightToTheFinalPush()
     {
-        Advance(0.1f, RaidPhase.Extraction, true);
+        _state.Advance(0f, RaidPhase.Extraction, 1);
+        _state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
+        _state.Advance(0.1f, RaidPhase.Extraction, 1);
 
-        Assert.AreEqual(ThreatPhase.FinalPush, _coordinator.CurrentThreatPhase);
-        Assert.AreEqual(1, _coordinator.Scheduler.AssaultNumber);
+        Assert.AreEqual(ThreatPhase.FinalPush, _state.Phase);
+        Assert.AreEqual(1, _state.AssaultNumber);
     }
 
     [Test]
     public void Ended_ClearsTheQueueAndFreezesTheCounters()
     {
         RunToFirstAssault();
-        Assert.IsNotEmpty(_coordinator.SpawnQueue);
+        Assert.IsNotEmpty(_state.SpawnQueue);
 
-        Advance(1f, RaidPhase.Ended, true);
+        _state.Advance(1f, RaidPhase.Ended, 1);
 
-        Assert.IsTrue(_coordinator.HasEnded);
-        Assert.AreEqual(ThreatPhase.Ended, _coordinator.CurrentThreatPhase);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
-        Assert.AreEqual(1, _coordinator.Scheduler.AssaultNumber, "The results still need the assault count.");
+        Assert.IsTrue(_state.HasEnded);
+        Assert.AreEqual(ThreatPhase.Ended, _state.Phase);
+        Assert.IsEmpty(_state.SpawnQueue);
+        Assert.AreEqual(1, _state.AssaultNumber);
 
-        Advance(500f, RaidPhase.Ended, true);
-        Assert.AreEqual(1, _coordinator.Scheduler.AssaultNumber);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
+        _state.Advance(500f, RaidPhase.Ended, 1);
+        Assert.AreEqual(1, _state.AssaultNumber);
+        Assert.IsEmpty(_state.SpawnQueue);
     }
 
     [Test]
     public void Ended_WithoutAnAlarm_StillReportsEnded()
     {
-        Advance(1f, RaidPhase.Ended, false);
+        _state.Advance(1f, RaidPhase.Ended, 1);
 
-        Assert.AreEqual(ThreatPhase.Ended, _coordinator.CurrentThreatPhase);
-        Assert.AreEqual(0, _coordinator.Scheduler.AssaultNumber);
+        Assert.AreEqual(ThreatPhase.Ended, _state.Phase);
+        Assert.AreEqual(0, _state.AssaultNumber);
     }
 
     [Test]
     public void NextLevel_StartsFromACleanSlate()
     {
         RunToFirstAssault();
-        Advance(1f, RaidPhase.Ended, true);
+        _state.Advance(1f, RaidPhase.Ended, 1);
 
-        Advance(0.1f, RaidPhase.Loading, false);
+        _state.Advance(0.1f, RaidPhase.Loading, 1);
 
-        Assert.IsFalse(_coordinator.HasEnded);
-        Assert.AreEqual(ThreatPhase.Stealth, _coordinator.CurrentThreatPhase);
-        Assert.AreEqual(0, _coordinator.Scheduler.AssaultNumber);
+        Assert.IsFalse(_state.HasEnded);
+        Assert.AreEqual(ThreatPhase.Stealth, _state.Phase);
+        Assert.AreEqual(0, _state.AssaultNumber);
     }
 
     [Test]
@@ -178,10 +181,10 @@ public class AssaultCoordinatorTests
     {
         RunToFirstAssault();
 
-        Advance(0.1f, RaidPhase.Loading, true);
+        _state.Advance(0.1f, RaidPhase.Loading, 1);
 
-        Assert.AreEqual(AIWaveScheduler.Phase.Inactive, _coordinator.Scheduler.CurrentPhase);
-        Assert.IsEmpty(_coordinator.SpawnQueue);
+        Assert.AreEqual(ThreatPhase.Stealth, _state.Phase);
+        Assert.IsEmpty(_state.SpawnQueue);
     }
 }
 }

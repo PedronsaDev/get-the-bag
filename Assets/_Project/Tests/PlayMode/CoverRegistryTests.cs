@@ -74,19 +74,11 @@ public class CoverRegistryTests
     }
 
     [Test]
-    public void DuplicateRegistry_DoesNotWipeTheRegisteredPoints()
+    public void StaticRegistry_WorksWithoutAnySceneSingleton()
     {
-        AddPoint(new Vector3(5000f, 0f, 5000f));
-        var first = new GameObject("Registry 1");
-        var second = new GameObject("Registry 2");
-        _created.Add(first);
-        _created.Add(second);
-        first.AddComponent<CoverRegistry>();
-        second.AddComponent<CoverRegistry>();
-
-        Object.DestroyImmediate(second);
-
+        var point = AddPoint(new Vector3(5000f, 0f, 5000f));
         Assert.AreEqual(1, Query(new Vector3(5000f, 0f, 5000f), 5f));
+        Assert.AreSame(point, _results[0]);
     }
 }
 }

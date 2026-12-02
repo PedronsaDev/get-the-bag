@@ -176,7 +176,7 @@ public class PatrolPathWindow : EditorWindow
         _sceneTool.Route = route;
         _sceneTool.SelectedIndex = -1;
         _sceneTool.AddMode = false;
-        _routeField.SetValueWithoutNotify(route);
+        _routeField?.SetValueWithoutNotify(route);
         BuildRouteSettings();
         Refresh();
         SceneView.RepaintAll();
@@ -381,6 +381,9 @@ public class PatrolPathWindow : EditorWindow
 
     private void BuildRouteSettings()
     {
+        if (_routeSettings == null)
+            return;
+
         _routeSettings.Clear();
         if (!_route)
             return;

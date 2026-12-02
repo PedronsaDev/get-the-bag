@@ -11,6 +11,9 @@ using UnityEngine;
 
 namespace Project.AI.Blackboard
 {
+/// <summary>
+/// Single server-side belief, movement, and combat intent store for an AI agent.
+/// </summary>
 [DisallowMultipleComponent]
 public class AIBlackboard : MonoBehaviour
 {
@@ -24,11 +27,14 @@ public class AIBlackboard : MonoBehaviour
     private bool _archetypeReady;
     private Transform _targetTransform;
 
-    [Header("Perception State")]
+    [Header("Perception Belief State")]
     [SerializeField, ReadOnly] private GameObject _target;
     [SerializeField, ReadOnly] private Vector3 _targetPosition;
+    [SerializeField, ReadOnly] private bool _hasTargetPosition;
     [SerializeField, ReadOnly] private bool _hasLineOfSight;
     [SerializeField, ReadOnly] private float _distanceToTarget;
+    [SerializeField, ReadOnly] private float _suspicionLevel;
+    [SerializeField, ReadOnly] private float _lastSeenTimestamp;
     [SerializeField, ReadOnly] private AlertState _alertState = AlertState.Unaware;
 
     [Header("Movement State")]
@@ -55,11 +61,15 @@ public class AIBlackboard : MonoBehaviour
     public AIArchetypeConfig ArchetypeConfig => _archetypeConfig;
     public bool IsArchetypeReady => _archetypeReady && _archetypeConfig;
     public Vector3 AgentPosition => transform.position;
+
     public GameObject Target => _target;
     public Transform TargetTransform => _targetTransform;
     public Vector3 TargetPosition => _targetPosition;
+    public bool HasTargetPosition => _hasTargetPosition;
     public bool HasLineOfSight => _hasLineOfSight;
     public float DistanceToTarget => _distanceToTarget;
+    public float SuspicionLevel => _suspicionLevel;
+    public float LastSeenTimestamp => _lastSeenTimestamp;
     public AlertState CurrentAlertState => _alertState;
 
     public Vector3 MoveDestination => _moveDestination;
@@ -117,21 +127,55 @@ public class AIBlackboard : MonoBehaviour
 
     public void SetTarget(GameObject newTarget, Vector3 lastKnownPos, bool hasLOS, float distance)
     {
+        SetTargetBelief(newTarget, lastKnownPos, hasLOS, distance, _suspicionLevel, _lastSeenTimestamp);
+    }
+
+    public void SetTargetBelief(
+        GameObject newTarget,
+        Vector3 lastKnownPos,
+        bool hasLOS,
+        float distance,
+        float suspicionLevel,
+        float seenTimestamp)
+    {
         bool targetChanged = _target != newTarget;
 
         _target = newTarget;
         _targetPosition = lastKnownPos;
+        _hasTargetPosition = true;
         _hasLineOfSight = hasLOS;
         _distanceToTarget = distance;
+        _suspicionLevel = Mathf.Clamp01(suspicionLevel);
+        _lastSeenTimestamp = seenTimestamp;
 
         if (targetChanged)
         {
             _targetTransform = newTarget
-                ? newTarget.TryGetComponent(out PlayerIdentifier player) ? player.BodyTransform : newTarget.transform
+                ? (newTarget.TryGetComponent(out PlayerIdentifier player) ? player.BodyTransform : newTarget.transform)
                 : null;
             OnTargetChanged?.Invoke(newTarget);
         }
     }
+
+    public void SetInvestigatePosition(Vector3 position, float distance, float suspicionLevel, float timestamp)
+    {
+        bool targetChanged = !ReferenceEquals(_target, null);
+        _target = null;
+        _targetTransform = null;
+        _targetPosition = position;
+        _hasTargetPosition = true;
+        _hasLineOfSight = false;
+        _distanceToTarget = distance;
+        _suspicionLevel = Mathf.Clamp01(suspicionLevel);
+        _lastSeenTimestamp = timestamp;
+
+        if (targetChanged)
+            OnTargetChanged?.Invoke(null);
+    }
+
+    public void SetLineOfSight(bool hasLOS) => _hasLineOfSight = hasLOS;
+
+    public void SetSuspicion(float suspicion) => _suspicionLevel = Mathf.Clamp01(suspicion);
 
     public void SetCoverStance(bool isPeeking, CoverHeight coverHeight,
         CoverPeekDirection direction = CoverPeekDirection.None)
@@ -203,8 +247,10 @@ public class AIBlackboard : MonoBehaviour
         _target = null;
         _targetTransform = null;
         _hasLineOfSight = false;
+        _hasTargetPosition = false;
         _targetPosition = Vector3.zero;
-        _distanceToTarget  = 0;
+        _distanceToTarget = 0f;
+        _suspicionLevel = 0f;
 
         if (targetChanged)
             OnTargetChanged?.Invoke(null);

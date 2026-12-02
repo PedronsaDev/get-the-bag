@@ -3,6 +3,7 @@ using Project.AI.Alarm;
 using Project.AI.Configuration;
 using Project.AI.Decision;
 using Project.AI.Perception;
+using Project.AI.Threat;
 using Project.Core.Raid;
 using UnityEditor;
 using UnityEngine;
@@ -12,134 +13,134 @@ namespace Project.AI.Tests
 public class AIAlarmTests
 {
     [Test]
-    public void Machine_StartsInStealth()
+    public void ThreatState_StartsInStealth()
     {
-        var machine = new AlarmStateMachine();
+        var state = new RaidThreatState();
 
-        Assert.AreEqual(AlarmState.Stealth, machine.State);
-        Assert.IsNull(machine.Reason);
+        Assert.AreEqual(ThreatPhase.Stealth, state.Phase);
+        Assert.IsFalse(state.IsAlarmed);
+        Assert.IsNull(state.Reason);
     }
 
     [Test]
-    public void Machine_FirstRaiseWinsAndFiresOnce()
+    public void ThreatState_FirstRaiseWinsAndFiresOnce()
     {
-        var machine = new AlarmStateMachine();
+        var state = new RaidThreatState();
         int raised = 0;
-        machine.Raised += (_, _) => raised++;
+        state.AlarmRaised += (_, _) => raised++;
 
-        bool first = machine.TryRaise(AlarmReason.BodyFound, new Vector3(1f, 0f, 2f));
-        bool second = machine.TryRaise(AlarmReason.CivilianCall, new Vector3(9f, 0f, 9f));
+        bool first = state.TryRaiseAlarm(AlarmReason.BodyFound, new Vector3(1f, 0f, 2f));
+        bool second = state.TryRaiseAlarm(AlarmReason.CivilianCall, new Vector3(9f, 0f, 9f));
 
         Assert.IsTrue(first);
         Assert.IsFalse(second);
         Assert.AreEqual(1, raised);
-        Assert.AreEqual(AlarmState.Alarmed, machine.State);
-        Assert.AreEqual(AlarmReason.BodyFound, machine.Reason);
-        Assert.AreEqual(new Vector3(1f, 0f, 2f), machine.Position);
+        Assert.AreEqual(ThreatPhase.Alarmed, state.Phase);
+        Assert.AreEqual(AlarmReason.BodyFound, state.Reason);
+        Assert.AreEqual(new Vector3(1f, 0f, 2f), state.AlarmPosition);
     }
 
     [Test]
-    public void Machine_ResetAllowsANewAlarm()
+    public void ThreatState_ResetAllowsANewAlarm()
     {
-        var machine = new AlarmStateMachine();
-        machine.TryRaise(AlarmReason.GuardAlerted, Vector3.zero);
+        var state = new RaidThreatState();
+        state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
 
-        machine.Reset();
+        state.Reset();
 
-        Assert.AreEqual(AlarmState.Stealth, machine.State);
-        Assert.IsTrue(machine.TryRaise(AlarmReason.CivilianCall, Vector3.one));
-        Assert.AreEqual(AlarmReason.CivilianCall, machine.Reason);
+        Assert.AreEqual(ThreatPhase.Stealth, state.Phase);
+        Assert.IsTrue(state.TryRaiseAlarm(AlarmReason.CivilianEscaped, Vector3.one));
+        Assert.AreEqual(AlarmReason.CivilianEscaped, state.Reason);
     }
 
     [Test]
-    public void Machine_CivilianKillsAreCountedAndEndStealthOnce()
+    public void ThreatState_CivilianKillsAreCountedAndEndStealthOnce()
     {
-        var machine = new AlarmStateMachine();
+        var state = new RaidThreatState();
 
-        bool first = machine.RecordCivilianKill(Vector3.zero);
-        bool second = machine.RecordCivilianKill(Vector3.one);
+        bool first = state.RecordCivilianKill(Vector3.zero);
+        bool second = state.RecordCivilianKill(Vector3.one);
 
         Assert.IsTrue(first, "The first kill ends stealth.");
         Assert.IsFalse(second, "Later kills only add to the count.");
-        Assert.AreEqual(2, machine.CivilianKills);
-        Assert.AreEqual(AlarmReason.CivilianKilled, machine.Reason);
+        Assert.AreEqual(2, state.CivilianKills);
+        Assert.AreEqual(AlarmReason.CivilianKilled, state.Reason);
 
-        machine.Reset();
-        Assert.AreEqual(0, machine.CivilianKills);
+        state.Reset();
+        Assert.AreEqual(0, state.CivilianKills);
     }
 
     [Test]
-    public void Machine_IgnoresEventsUntilTheRaidIsLive()
+    public void ThreatState_IgnoresEventsUntilTheRaidIsLive()
     {
-        var machine = new AlarmStateMachine();
-        machine.FollowRaid(RaidPhase.Loading);
+        var state = new RaidThreatState();
+        state.Advance(0f, RaidPhase.Loading, 1);
 
-        Assert.IsFalse(machine.TryRaise(AlarmReason.GuardAlerted, Vector3.zero));
-        Assert.IsFalse(machine.RecordCivilianKill(Vector3.zero));
-        Assert.AreEqual(0, machine.CivilianKills);
+        Assert.IsFalse(state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero));
+        Assert.IsFalse(state.RecordCivilianKill(Vector3.zero));
+        Assert.AreEqual(0, state.CivilianKills);
 
-        machine.FollowRaid(RaidPhase.Live);
-        Assert.IsTrue(machine.TryRaise(AlarmReason.GuardAlerted, Vector3.zero));
+        state.Advance(0f, RaidPhase.Live, 1);
+        Assert.IsTrue(state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero));
     }
 
     [Test]
-    public void Machine_AcceptsEventsDuringExtraction()
+    public void ThreatState_AcceptsEventsDuringExtraction()
     {
-        var machine = new AlarmStateMachine();
-        machine.FollowRaid(RaidPhase.Extraction);
+        var state = new RaidThreatState();
+        state.Advance(0f, RaidPhase.Extraction, 1);
 
-        Assert.IsTrue(machine.TryRaise(AlarmReason.BodyFound, Vector3.zero));
+        Assert.IsTrue(state.TryRaiseAlarm(AlarmReason.BodyFound, Vector3.zero));
     }
 
     [Test]
-    public void Machine_KeepsItsCountersAfterTheRaidEnds()
+    public void ThreatState_KeepsItsCountersAfterTheRaidEnds()
     {
-        var machine = new AlarmStateMachine();
-        machine.TryRaise(AlarmReason.CivilianCall, Vector3.zero);
-        machine.RecordCivilianKill(Vector3.zero);
+        var state = new RaidThreatState();
+        state.TryRaiseAlarm(AlarmReason.CivilianCall, Vector3.zero);
+        state.RecordCivilianKill(Vector3.zero);
 
-        bool cleared = machine.FollowRaid(RaidPhase.Ended);
+        bool cleared = state.Advance(0f, RaidPhase.Ended, 1);
 
         Assert.IsFalse(cleared);
-        Assert.AreEqual(AlarmState.Alarmed, machine.State);
-        Assert.AreEqual(AlarmReason.CivilianCall, machine.Reason);
-        Assert.AreEqual(1, machine.CivilianKills);
+        Assert.AreEqual(ThreatPhase.Ended, state.Phase);
+        Assert.AreEqual(AlarmReason.CivilianCall, state.Reason);
+        Assert.AreEqual(1, state.CivilianKills);
     }
 
     [Test]
-    public void Machine_CountsNothingAfterTheRaidEnds()
+    public void ThreatState_CountsNothingAfterTheRaidEnds()
     {
-        var machine = new AlarmStateMachine();
-        machine.FollowRaid(RaidPhase.Ended);
+        var state = new RaidThreatState();
+        state.Advance(0f, RaidPhase.Ended, 1);
 
-        Assert.IsFalse(machine.RecordCivilianKill(Vector3.zero));
-        Assert.AreEqual(0, machine.CivilianKills);
-        Assert.IsFalse(machine.TryRaise(AlarmReason.GuardAlerted, Vector3.zero));
+        Assert.IsFalse(state.RecordCivilianKill(Vector3.zero));
+        Assert.AreEqual(0, state.CivilianKills);
+        Assert.IsFalse(state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero));
     }
 
     [Test]
-    public void Machine_ClearsWhenTheNextSceneLoads()
+    public void ThreatState_ClearsWhenTheNextSceneLoads()
     {
-        var machine = new AlarmStateMachine();
-        machine.TryRaise(AlarmReason.CivilianCall, Vector3.zero);
-        machine.FollowRaid(RaidPhase.Ended);
+        var state = new RaidThreatState();
+        state.TryRaiseAlarm(AlarmReason.CivilianCall, Vector3.zero);
+        state.Advance(0f, RaidPhase.Ended, 1);
 
-        bool cleared = machine.FollowRaid(RaidPhase.Live);
+        state.Advance(0f, RaidPhase.Live, 1);
 
-        Assert.IsTrue(cleared, "Leaving Ended (for example into the hub) starts a clean alarm.");
-        Assert.AreEqual(AlarmState.Stealth, machine.State);
-        Assert.IsNull(machine.Reason);
+        Assert.AreEqual(ThreatPhase.Stealth, state.Phase);
+        Assert.IsNull(state.Reason);
     }
 
     [Test]
-    public void Machine_ClearsWhenANewLevelStartsLoading()
+    public void ThreatState_ClearsWhenANewLevelStartsLoading()
     {
-        var machine = new AlarmStateMachine();
-        machine.TryRaise(AlarmReason.GuardAlerted, Vector3.zero);
+        var state = new RaidThreatState();
+        state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
 
-        Assert.IsTrue(machine.FollowRaid(RaidPhase.Loading));
-        Assert.AreEqual(AlarmState.Stealth, machine.State);
-        Assert.IsFalse(machine.FollowRaid(RaidPhase.Loading), "Nothing left to clear.");
+        Assert.IsTrue(state.Advance(0f, RaidPhase.Loading, 1));
+        Assert.AreEqual(ThreatPhase.Stealth, state.Phase);
+        Assert.IsFalse(state.Advance(0f, RaidPhase.Loading, 1), "Nothing left to clear.");
     }
 
     [TestCase(AIRole.Civilian, AlertState.Alerted, AIStateKind.Flee)]

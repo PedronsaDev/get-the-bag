@@ -109,7 +109,7 @@ public class DEV_ThreatOverlay : MonoBehaviour
         var status = ThreatStatus.Current;
         if (status == null)
         {
-            _builder.AppendLine("Threat: no AssaultDirector in this level");
+            _builder.AppendLine("Threat: no RaidThreatDirector in this level");
             return;
         }
 

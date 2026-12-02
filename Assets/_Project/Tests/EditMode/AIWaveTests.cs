@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using Project.AI.Alarm;
+using Project.AI.Threat;
 using Project.AI.Waves;
+using Project.Core.Raid;
 using UnityEditor;
 using UnityEngine;
 
@@ -21,14 +24,29 @@ public class AIWaveTests
 
     private static AIWaveConfig NewConfig() => ScriptableObject.CreateInstance<AIWaveConfig>();
 
+    private AIWaveConfig ConfigWithOneUnit()
+    {
+        var config = NewConfig();
+        var so = new SerializedObject(config);
+        var entries = so.FindProperty("_entries");
+        entries.arraySize = 1;
+        var entry = entries.GetArrayElementAtIndex(0);
+        entry.FindPropertyRelative("Prefab").objectReferenceValue = _prefab;
+        entry.FindPropertyRelative("Cost").intValue = 1;
+        entry.FindPropertyRelative("Weight").intValue = 1;
+        entry.FindPropertyRelative("FirstWave").intValue = 1;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return config;
+    }
+
     [Test]
     public void Budget_GrowsWithWavesAndExtraPlayers()
     {
         var config = NewConfig();
 
-        Assert.AreEqual(6, AIWavePlanner.Budget(config, 1, 1));
-        Assert.AreEqual(10, AIWavePlanner.Budget(config, 3, 1));
-        Assert.AreEqual(19, AIWavePlanner.Budget(config, 3, 4)); // 6 + 2 * 2 + 3 * 3
+        Assert.AreEqual(6, RaidThreatState.CalculateBudget(config, 1, 1));
+        Assert.AreEqual(10, RaidThreatState.CalculateBudget(config, 3, 1));
+        Assert.AreEqual(19, RaidThreatState.CalculateBudget(config, 3, 4));
         Object.DestroyImmediate(config);
     }
 
@@ -37,8 +55,8 @@ public class AIWaveTests
     {
         var config = NewConfig();
 
-        Assert.AreEqual(12, AIWavePlanner.MaxAlive(config, 1));
-        Assert.AreEqual(24, AIWavePlanner.MaxAlive(config, 4));
+        Assert.AreEqual(12, RaidThreatState.CalculateMaxAlive(config, 1));
+        Assert.AreEqual(24, RaidThreatState.CalculateMaxAlive(config, 4));
         Object.DestroyImmediate(config);
     }
 
@@ -50,7 +68,7 @@ public class AIWaveTests
 
         for (int seed = 0; seed < 50; seed++)
         {
-            AIWavePlanner.Plan(entries, 1, 11, new System.Random(seed), picked);
+            RaidThreatState.PlanWave(entries, 1, 11, new System.Random(seed), picked);
 
             int spent = 0;
             foreach (int index in picked)
@@ -65,7 +83,7 @@ public class AIWaveTests
         var entries = new List<AIWaveConfig.Entry> { Entry(1), Entry(4) };
         var picked = new List<int>();
 
-        AIWavePlanner.Plan(entries, 1, 9, new System.Random(1), picked);
+        RaidThreatState.PlanWave(entries, 1, 9, new System.Random(1), picked);
 
         int spent = 0;
         foreach (int index in picked)
@@ -79,12 +97,12 @@ public class AIWaveTests
         var entries = new List<AIWaveConfig.Entry> { Entry(1, firstWave: 1), Entry(1, firstWave: 3) };
         var picked = new List<int>();
 
-        AIWavePlanner.Plan(entries, 2, 20, new System.Random(7), picked);
+        RaidThreatState.PlanWave(entries, 2, 20, new System.Random(7), picked);
 
         Assert.IsNotEmpty(picked);
         CollectionAssert.DoesNotContain(picked, 1);
 
-        AIWavePlanner.Plan(entries, 3, 40, new System.Random(7), picked);
+        RaidThreatState.PlanWave(entries, 3, 40, new System.Random(7), picked);
         CollectionAssert.Contains(picked, 1);
     }
 
@@ -94,7 +112,7 @@ public class AIWaveTests
         var entries = new List<AIWaveConfig.Entry> { Entry(10) };
         var picked = new List<int> { 99 };
 
-        AIWavePlanner.Plan(entries, 1, 5, new System.Random(0), picked);
+        RaidThreatState.PlanWave(entries, 1, 5, new System.Random(0), picked);
 
         Assert.IsEmpty(picked);
     }
@@ -106,8 +124,8 @@ public class AIWaveTests
         var first = new List<int>();
         var second = new List<int>();
 
-        AIWavePlanner.Plan(entries, 1, 15, new System.Random(42), first);
-        AIWavePlanner.Plan(entries, 1, 15, new System.Random(42), second);
+        RaidThreatState.PlanWave(entries, 1, 15, new System.Random(42), first);
+        RaidThreatState.PlanWave(entries, 1, 15, new System.Random(42), second);
 
         CollectionAssert.AreEqual(first, second);
     }
@@ -123,7 +141,7 @@ public class AIWaveTests
 
         for (int i = 0; i < 100; i++)
         {
-            AIWavePlanner.Plan(entries, 1, 10, random, picked);
+            RaidThreatState.PlanWave(entries, 1, 10, random, picked);
             foreach (int index in picked)
             {
                 if (index == 0) common++;
@@ -148,24 +166,16 @@ public class AIWaveTests
     {
         var config = NewConfig();
 
-        // Defaults: assault 2 with one player is 8 points, assault 3 is 10; the multiplier is 1.5.
-        Assert.AreEqual(12, AIWavePlanner.FinalPushBudget(config, 2, 1));
-        Assert.AreEqual(15, AIWavePlanner.FinalPushBudget(config, 3, 1));
+        Assert.AreEqual(12, RaidThreatState.CalculateFinalPushBudget(config, 2, 1));
+        Assert.AreEqual(15, RaidThreatState.CalculateFinalPushBudget(config, 3, 1));
         Object.DestroyImmediate(config);
     }
 
     [Test]
     public void Config_RejectsAFinalPushSmallerThanANormalAssault()
     {
-        var config = NewConfig();
+        var config = ConfigWithOneUnit();
         var serialized = new SerializedObject(config);
-        var entries = serialized.FindProperty("_entries");
-        entries.arraySize = 1;
-        var entry = entries.GetArrayElementAtIndex(0);
-        entry.FindPropertyRelative("Prefab").objectReferenceValue = _prefab;
-        entry.FindPropertyRelative("Cost").intValue = 1;
-        entry.FindPropertyRelative("Weight").intValue = 1;
-        entry.FindPropertyRelative("FirstWave").intValue = 1;
         serialized.FindProperty("_finalPushBudgetMultiplier").floatValue = 0.5f;
         serialized.ApplyModifiedPropertiesWithoutUndo();
 
@@ -174,132 +184,66 @@ public class AIWaveTests
         Object.DestroyImmediate(config);
     }
 
-    private static AIWaveScheduler StartedScheduler()
+    [Test]
+    public void AuthoredDefaultWaveConfig_IsValid()
     {
-        var scheduler = new AIWaveScheduler();
-        scheduler.Start(45f, 90f, 30f);
-        return scheduler;
-    }
-
-    private static AIWaveScheduler SchedulerInAssault(int assaultNumber)
-    {
-        var scheduler = StartedScheduler();
-        scheduler.Tick(45f);
-        for (int number = 2; number <= assaultNumber; number++)
-        {
-            scheduler.Tick(90f);
-            scheduler.Tick(30f);
-        }
-        return scheduler;
+        var config = AssetDatabase.LoadAssetAtPath<AIWaveConfig>("Assets/_Project/Data/AI/Waves/WAVES_Default.asset");
+        Assert.IsNotNull(config);
+        Assert.IsTrue(config.TryValidate(out string error), error);
     }
 
     [Test]
-    public void Scheduler_StaysQuietUntilStarted()
+    public void Schedule_RunsCountdownThenAssaultThenBreakThenAssault()
     {
-        var scheduler = new AIWaveScheduler();
+        var config = ConfigWithOneUnit();
+        var state = new RaidThreatState(config, new System.Random(1));
 
-        Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.Tick(100f));
-        Assert.AreEqual(AIWaveScheduler.Phase.Inactive, scheduler.CurrentPhase);
+        state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
+        Assert.AreEqual(ThreatPhase.Alarmed, state.Phase);
+
+        state.Advance(44f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Alarmed, state.Phase);
+
+        state.Advance(1.5f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Assault, state.Phase);
+        Assert.AreEqual(1, state.AssaultNumber);
+
+        state.Advance(89f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Assault, state.Phase);
+
+        state.Advance(2f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Break, state.Phase);
+        Assert.AreEqual(1, state.AssaultNumber);
+
+        state.Advance(29f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Break, state.Phase);
+
+        state.Advance(2f, RaidPhase.Live, 1);
+        Assert.AreEqual(ThreatPhase.Assault, state.Phase);
+        Assert.AreEqual(2, state.AssaultNumber);
+
+        Object.DestroyImmediate(config);
     }
 
     [Test]
-    public void Scheduler_RunsCountdownThenAssaultThenBreakThenAssault()
+    public void Schedule_ReportsSecondsLeftAndResetsCleanly()
     {
-        var scheduler = StartedScheduler();
-        Assert.AreEqual(AIWaveScheduler.Phase.Countdown, scheduler.CurrentPhase);
+        var config = ConfigWithOneUnit();
+        var state = new RaidThreatState(config, new System.Random(1));
 
-        Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.Tick(44f));
-        Assert.AreEqual(AIWaveScheduler.Change.AssaultStarted, scheduler.Tick(1.5f));
-        Assert.AreEqual(AIWaveScheduler.Phase.Assault, scheduler.CurrentPhase);
-        Assert.AreEqual(1, scheduler.AssaultNumber);
+        state.TryRaiseAlarm(AlarmReason.GuardAlerted, Vector3.zero);
+        state.Advance(5f, RaidPhase.Live, 1);
+        Assert.AreEqual(40f, state.SecondsInPhase, 0.001f);
 
-        Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.Tick(89f));
-        Assert.AreEqual(AIWaveScheduler.Change.BreakStarted, scheduler.Tick(2f));
-        Assert.AreEqual(AIWaveScheduler.Phase.Break, scheduler.CurrentPhase);
-        Assert.AreEqual(1, scheduler.AssaultNumber, "A break does not start a new assault.");
+        state.Advance(40.5f, RaidPhase.Live, 1);
+        Assert.AreEqual(90f, state.SecondsInPhase, 0.001f);
 
-        Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.Tick(29f));
-        Assert.AreEqual(AIWaveScheduler.Change.AssaultStarted, scheduler.Tick(2f));
-        Assert.AreEqual(2, scheduler.AssaultNumber);
-    }
+        state.Reset();
+        Assert.AreEqual(ThreatPhase.Stealth, state.Phase);
+        Assert.AreEqual(0, state.AssaultNumber);
+        Assert.AreEqual(0f, state.SecondsInPhase);
 
-    [Test]
-    public void Scheduler_ReportsTheSecondsLeftInEachTimedPhase()
-    {
-        var scheduler = StartedScheduler();
-        scheduler.Tick(5f);
-        Assert.AreEqual(40f, scheduler.SecondsInPhase, 0.001f);
-
-        scheduler.Tick(40.5f);
-        Assert.AreEqual(90f, scheduler.SecondsInPhase, 0.001f);
-
-        scheduler.Tick(91f);
-        Assert.AreEqual(30f, scheduler.SecondsInPhase, 0.001f);
-    }
-
-    [Test]
-    public void FinalPush_DuringAnAssault_KeepsItsNumberAndNeverBreaks()
-    {
-        var scheduler = SchedulerInAssault(2);
-
-        Assert.AreEqual(AIWaveScheduler.Change.FinalPushStarted, scheduler.BeginFinalPush());
-        Assert.AreEqual(AIWaveScheduler.Phase.FinalPush, scheduler.CurrentPhase);
-        Assert.AreEqual(2, scheduler.AssaultNumber);
-
-        for (int i = 0; i < 20; i++)
-        {
-            Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.Tick(100f));
-            Assert.AreEqual(AIWaveScheduler.Phase.FinalPush, scheduler.CurrentPhase, "The final push has no break.");
-        }
-        Assert.AreEqual(0f, scheduler.SecondsInPhase);
-    }
-
-    [Test]
-    public void FinalPush_DuringABreak_TakesTheNextAssaultNumber()
-    {
-        var scheduler = SchedulerInAssault(1);
-        scheduler.Tick(91f);
-        Assert.AreEqual(AIWaveScheduler.Phase.Break, scheduler.CurrentPhase);
-
-        Assert.AreEqual(AIWaveScheduler.Change.FinalPushStarted, scheduler.BeginFinalPush());
-        Assert.AreEqual(2, scheduler.AssaultNumber);
-    }
-
-    [Test]
-    public void FinalPush_DuringTheCountdown_IsTheFirstAssault()
-    {
-        var scheduler = StartedScheduler();
-
-        Assert.AreEqual(AIWaveScheduler.Change.FinalPushStarted, scheduler.BeginFinalPush());
-        Assert.AreEqual(1, scheduler.AssaultNumber);
-    }
-
-    [Test]
-    public void FinalPush_IsIgnoredWhenInactiveOrAlreadyStarted()
-    {
-        var inactive = new AIWaveScheduler();
-        Assert.AreEqual(AIWaveScheduler.Change.None, inactive.BeginFinalPush());
-        Assert.AreEqual(AIWaveScheduler.Phase.Inactive, inactive.CurrentPhase);
-
-        var scheduler = SchedulerInAssault(1);
-        scheduler.BeginFinalPush();
-        int number = scheduler.AssaultNumber;
-        Assert.AreEqual(AIWaveScheduler.Change.None, scheduler.BeginFinalPush());
-        Assert.AreEqual(number, scheduler.AssaultNumber);
-    }
-
-    [Test]
-    public void Scheduler_StopResetsEverything()
-    {
-        var scheduler = SchedulerInAssault(2);
-
-        scheduler.Stop();
-
-        Assert.AreEqual(AIWaveScheduler.Phase.Inactive, scheduler.CurrentPhase);
-        Assert.AreEqual(0, scheduler.AssaultNumber);
-        scheduler.Start(10f, 90f, 30f);
-        Assert.AreEqual(AIWaveScheduler.Change.AssaultStarted, scheduler.Tick(11f));
-        Assert.AreEqual(1, scheduler.AssaultNumber, "A new alarm starts again from assault 1.");
+        Object.DestroyImmediate(config);
     }
 }
 }

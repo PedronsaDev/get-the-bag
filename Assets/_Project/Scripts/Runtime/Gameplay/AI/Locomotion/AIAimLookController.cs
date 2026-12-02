@@ -1,12 +1,15 @@
 using Project.AI.Blackboard;
 using Project.AI.Perception;
-using PurrNet;
 using UnityEngine;
 using UnityEngine.AI;
 
 namespace Project.AI.Locomotion
 {
-public class AIAimLookController : NetworkBehaviour
+/// <summary>
+/// Server-driven aim & facing alignment controller ticked by <see cref="Project.AI.Decision.AIBrain"/>.
+/// Plain MonoBehaviour (no NetworkBehaviour overhead).
+/// </summary>
+public class AIAimLookController : MonoBehaviour
 {
     [Header("References")]
     [SerializeField] private AIBlackboard _blackboard;
@@ -17,6 +20,8 @@ public class AIAimLookController : NetworkBehaviour
     [SerializeField] private float _aimHeightOffset = 1.4f;
     [SerializeField] private float _aimAlignmentThresholdDot = 0.96f;
 
+    private bool _active;
+
     public bool IsAimAligned { get; private set; }
     public Vector3 AimTargetPoint { get; private set; }
 
@@ -26,46 +31,50 @@ public class AIAimLookController : NetworkBehaviour
     {
         if (!_blackboard)
             _blackboard = GetComponent<AIBlackboard>();
-
         if (!_agent)
             _agent = GetComponent<NavMeshAgent>();
     }
 
-    protected override void OnSpawned()
+    public void ActivateServer()
     {
-        if (!isServer || !_blackboard || !_blackboard.TryInitializeArchetype() || !_agent)
-        {
-            enabled = false;
-            return;
-        }
-        enabled = true;
+        if (!_blackboard)
+            _blackboard = GetComponent<AIBlackboard>();
+        if (!_agent)
+            _agent = GetComponent<NavMeshAgent>();
+
+        _active = _blackboard && _blackboard.IsArchetypeReady && _agent;
         IsAimAligned = false;
     }
 
-    protected override void OnDespawned()
+    public void StopAiming()
     {
+        _active = false;
+        IsAimAligned = false;
         if (_agent)
             _agent.updateRotation = true;
-        IsAimAligned = false;
     }
 
-    private void Update()
+    private void OnDisable() => StopAiming();
+
+    public void TickServer(float deltaTime)
     {
-        if (!isServer || !_blackboard || !_blackboard.IsArchetypeReady || !_agent ||
+        if (!_active || !_blackboard || !_blackboard.IsArchetypeReady || !_agent ||
             !_agent.isActiveAndEnabled || !_agent.isOnNavMesh)
         {
             IsAimAligned = false;
             return;
         }
-        UpdateAimAndRotation(Time.deltaTime);
+
+        UpdateAimAndRotation(deltaTime);
     }
 
     private void UpdateAimAndRotation(float deltaTime)
     {
         IsAimAligned = false;
-        bool shouldAimAtTarget = _blackboard.CurrentAlertState is AlertState.Alerted or AlertState.Suspicious or AlertState.Searching;
+        bool shouldAim = _blackboard.CurrentAlertState is AlertState.Alerted or AlertState.Suspicious or AlertState.Searching;
 
-        if (shouldAimAtTarget && (_blackboard.Target || _blackboard.CurrentAlertState == AlertState.Suspicious))
+        if (shouldAim && _blackboard.HasTargetPosition &&
+            (_blackboard.Target || _blackboard.CurrentAlertState == AlertState.Suspicious))
         {
             _agent.updateRotation = false;
 

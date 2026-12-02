@@ -34,9 +34,9 @@ public class AIPerceptionBus : MonoBehaviour
         Instance = this;
     }
 
-    private void OnEnable() => GunfireNoise.OnPlayerShot += HandlePlayerShot;
+    private void OnEnable() => GunfireNoise.OnShot += HandlePlayerShot;
 
-    private void OnDisable() => GunfireNoise.OnPlayerShot -= HandlePlayerShot;
+    private void OnDisable() => GunfireNoise.OnShot -= HandlePlayerShot;
 
     private void OnDestroy()
     {
@@ -44,10 +44,15 @@ public class AIPerceptionBus : MonoBehaviour
             Instance = null;
     }
 
-    private void HandlePlayerShot(Vector3 origin, GameObject shooter)
+    private void HandlePlayerShot(GunfireNoiseEvent noise)
     {
-        if (Instance == this)
-            EmitSound(origin, _playerGunshotIntensity, shooter);
+        if (Instance != this)
+            return;
+
+        float radius = float.IsFinite(noise.Radius) && noise.Radius > 0f
+            ? noise.Radius
+            : _playerGunshotIntensity;
+        EmitSound(noise.Origin, radius, noise.Shooter, noise.IsSuppressed);
     }
     
     public void RegisterReceiver(IAISensoryReceiver receiver)
@@ -66,7 +71,7 @@ public class AIPerceptionBus : MonoBehaviour
         if (Instance) Instance.EmitStimulus(stimulus);
     }
     
-    public static void EmitSound(Vector3 muzzlePos, float intensity, GameObject source)
+    public static void EmitSound(Vector3 muzzlePos, float intensity, GameObject source, bool isSuppressed = false)
     {
         if (!Instance) 
             return;
@@ -75,7 +80,8 @@ public class AIPerceptionBus : MonoBehaviour
             type: StimulusType.Sound,
             position: muzzlePos,
             source: source,
-            intensity: intensity
+            intensity: intensity,
+            isSuppressed: isSuppressed
         );
             
         Instance.EmitStimulus(stimulus);
@@ -101,19 +107,19 @@ public class AIPerceptionBus : MonoBehaviour
             if (distSqr > baseRadiusSqr)
                 continue;
 
-            float distance = Mathf.Sqrt(distSqr);
-            Vector3 direction = toReceiver / distance;
-
             float effectiveIntensity = stimulus.Intensity;
 
-            if (stimulus.Type == StimulusType.Sound && _occlusionMask != 0)
+            if (stimulus.Type == StimulusType.Sound && _occlusionMask != 0 && distSqr > 1e-6f)
             {
+                float distance = Mathf.Sqrt(distSqr);
+                Vector3 direction = toReceiver / distance;
                 int hitCount = Physics.RaycastNonAlloc(
-                    stimulus.Position, 
-                    direction, 
-                    _rayBuffer, 
-                    distance, 
-                    _occlusionMask
+                    stimulus.Position,
+                    direction,
+                    _rayBuffer,
+                    distance,
+                    _occlusionMask,
+                    QueryTriggerInteraction.Ignore
                 );
 
                 if (hitCount > 0)
@@ -131,7 +137,8 @@ public class AIPerceptionBus : MonoBehaviour
                 stimulus.Position,
                 stimulus.Source,
                 effectiveIntensity,
-                stimulus.TimeStamp
+                stimulus.TimeStamp,
+                stimulus.IsSuppressed
             );
 
             receiver.ReceiveStimulus(finalStimulus);

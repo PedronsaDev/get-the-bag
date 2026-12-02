@@ -16,7 +16,7 @@ public interface IThreatStatus
 
     /// <summary>
     /// The value of Project.AI.Alarm.AlarmReason as a byte, or <see cref="ThreatStatus.NoAlarmReason"/>.
-    /// Fixed values: GuardAlerted 0, BodyFound 1, CivilianCall 2, CivilianKilled 3. New reasons are only appended.
+    /// Fixed values: GuardAlerted 0, BodyFound 1, CivilianCall 2, CivilianKilled 3, CivilianEscaped 4. New reasons are only appended.
     /// </summary>
     byte AlarmReason { get; }
 

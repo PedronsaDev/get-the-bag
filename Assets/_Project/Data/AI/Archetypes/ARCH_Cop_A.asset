@@ -15,9 +15,9 @@ MonoBehaviour:
   _archetypeName: Cop A
   _role: 1
   _movementConfig:
-    PatrolSpeed: 1.2
-    InvestigateSpeed: 1.8
-    CombatRunSpeed: 1.6
+    PatrolSpeed: 1.6
+    InvestigateSpeed: 2.6
+    CombatRunSpeed: 4.5
     FleeSpeed: 5
     FleeDistance: 15
     MinCombatDistance: 6
@@ -61,19 +61,6 @@ MonoBehaviour:
     QualityInfluence: 0.15
     ApproachExposurePenalty: 0.4
     MinFacingAlignment: 0.5
-  _coverExecutionConfig:
-    _maxLateralPeekDistance: 1.5
-    _arrivalTolerance: 0.15
-    _maxNavigationSnapDistance: 0.1
-    _maxVerticalDeviation: 0.1
-    _bodyClearanceMask:
-      serializedVersion: 2
-      m_Bits: 4294967295
-    _clearanceSkin: 0.02
-    _validationInterval: 0.2
-    _approachTimeout: 3
-    _returnTimeout: 3
-    _retryDelay: 1
   _combatTuning:
     _coverCheckInterval: 0.5
     _reflankMinDelay: 1.5
@@ -82,4 +69,3 @@ MonoBehaviour:
     _flankSampleRadius: 4
     _retreatStepDistance: 4
     _retreatSampleRadius: 2
-  _preferredTokenType: 0

@@ -1,9 +1,8 @@
-using Project.AI.Combat;
 using UnityEngine;
 
 namespace Project.AI.Configuration
 {
-/// <summary>Validation for the currently supported ranged archetypes. Never repairs or mutates shared data.</summary>
+/// <summary>Validation for AI archetype configs. Never repairs or mutates shared data.</summary>
 internal static class AIArchetypeValidation
 {
     public static bool TryValidate(AIArchetypeConfig archetype, out string error)
@@ -49,9 +48,6 @@ internal static class AIArchetypeValidation
             return true;
         }
 
-        if (archetype.PreferredTokenType != CombatTokenType.RangedBurst)
-            return Fail("Only RangedBurst is currently supported by the combat executor and token director.", out error);
-
         var tuning = archetype.CombatTuning;
         if (tuning == null)
             return Fail("CombatTuning is required for fighting roles.", out error);
@@ -69,7 +65,6 @@ internal static class AIArchetypeValidation
         if (!NonNegative(weapon.DamagePerShot) || !Positive(weapon.MaxRange) || !Positive(weapon.RoundsPerMinute))
             return Fail("Weapon damage must be finite and nonnegative; range and RPM must be finite and positive.", out error);
 
-        // The executor converts RPM to seconds and uses MaxBurstCount + 1 for an exclusive random bound.
         if (!Positive(60f / weapon.RoundsPerMinute))
             return Fail("Weapon RPM must produce a finite positive shot interval.", out error);
 
@@ -111,28 +106,6 @@ internal static class AIArchetypeValidation
 
             if (!InRange(cover.MinFacingAlignment, -1f, 1f))
                 return Fail("Cover minimum facing alignment must be finite and between -1 and 1.", out error);
-
-            var coverExec = archetype.CoverExecutionConfig;
-
-            if (coverExec == null)
-                return Fail("Cover execution configuration is required when CanUseCover is enabled.", out error);
-
-            if (!Positive(coverExec.MaxLateralPeekDistance) || !Positive(coverExec.ArrivalTolerance) ||
-                !Positive(coverExec.MaxNavigationSnapDistance) || !Positive(coverExec.MaxVerticalDeviation))
-                return Fail("Cover execution distances and tolerances must be finite and positive.", out error);
-
-            if (!Positive(coverExec.ValidationInterval) || !Positive(coverExec.ApproachTimeout) ||
-                !Positive(coverExec.ReturnTimeout) || !Positive(coverExec.RetryDelay))
-                return Fail("Cover execution timing and intervals must be finite and positive.", out error);
-
-            if (coverExec.ArrivalTolerance >= coverExec.MaxLateralPeekDistance)
-                return Fail("Cover arrival tolerance must be less than the maximum lateral peek distance.", out error);
-
-            if (coverExec.MaxNavigationSnapDistance > coverExec.ArrivalTolerance)
-                return Fail("Cover navigation snap distance must not exceed arrival tolerance.", out error);
-
-            if (coverExec.BodyClearanceMask.value == 0 || !Positive(coverExec.ClearanceSkin))
-                return Fail("Cover body clearance requires a nonempty mask and a finite positive skin.", out error);
         }
 
         error = null;

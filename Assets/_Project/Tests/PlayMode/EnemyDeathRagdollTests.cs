@@ -23,10 +23,10 @@ public class EnemyDeathRagdollTests
 
     private static IEnumerator CheckRagdoll(string prefabName)
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Project/Prefabs/AI/{prefabName}.prefab");
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/_Project/Prefabs/AI/Types/{prefabName}.prefab");
         // Plain instantiate: no NetworkManager is running, so bypass PurrNet's spawning proxy.
         var enemy = (GameObject)PurrNet.UnityProxy.InstantiateDirectly(prefab);
-        yield return null; // Ragdoll deactivates itself in Start
+        yield return null;
 
         var animator = enemy.GetComponentInChildren<Animator>();
         var bodies = enemy.GetComponentsInChildren<Rigidbody>();

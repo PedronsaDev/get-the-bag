@@ -13,13 +13,15 @@ MonoBehaviour:
   m_Name: WAVES_Default
   m_EditorClassIdentifier: Project.AI::Project.AI.Waves.AIWaveConfig
   _firstWaveDelay: 45
-  _waveInterval: 60
+  _assaultSeconds: 90
+  _breakSeconds: 30
   _spawnStagger: 0.5
   _baseBudget: 6
   _budgetGrowthPerWave: 2
   _budgetPerExtraPlayer: 3
   _maxAlive: 12
   _maxAlivePerExtraPlayer: 4
+  _finalPushBudgetMultiplier: 1.5
   _minSpawnDistance: 18
   _entries:
   - Prefab: {fileID: 998437978610959821, guid: c5228c25522244046acf772fa1ade5ed, type: 3}
