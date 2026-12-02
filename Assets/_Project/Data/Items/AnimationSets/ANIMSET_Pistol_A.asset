@@ -1,0 +1,173 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 25970f9336b4d9f4eb1e93711ee9ccd0, type: 3}
+  m_Name: ANIMSET_Pistol_A
+  m_EditorClassIdentifier: Project.Content::Project.Definitions.Items.ItemAnimationSet
+  _firstPersonModel: {fileID: 8233587980604647770, guid: df827c3b067324b44a88b4274a56c58e, type: 3}
+  _canAim: 1
+  _aimPosition: {x: -0.17559655, y: 0.07220825, z: -0.13948597}
+  _aimEulerAngles: {x: 0.76645094, y: 1.7768399, z: 356.6346}
+  _aimFov: 75
+  _sightDistance: 0.2
+  _actions:
+  - _name: Idle
+    _kind: 0
+    _firstPerson: {fileID: 7400000, guid: 7d89ab9d9f0b57b419ee7fcdc94dea9a, type: 2}
+    _thirdPersonBody: {fileID: -203655887218126122, guid: a7a2529f34cd8d644a0269f0693cd9cb, type: 3}
+    _thirdPersonItem: {fileID: 7400000, guid: 16044a67ce3c15045abc362afe601f54, type: 2}
+    _leftHandWeight:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 0
+      m_PostInfinity: 0
+      m_RotationOrder: 0
+    _speed: 1
+    _fadeIn: 0
+    _fadeOut: 0
+    _calmsSway: 0
+    _recoilKick: 0
+  - _name: Idle.Empty
+    _kind: 0
+    _firstPerson: {fileID: 7400000, guid: 807cf60c296597d44a600b98cdfafcf5, type: 2}
+    _thirdPersonBody: {fileID: -203655887218126122, guid: a7a2529f34cd8d644a0269f0693cd9cb, type: 3}
+    _thirdPersonItem: {fileID: -623603649343465320, guid: 6e5b7a65f6a868f4889127a12ddbfc6d, type: 3}
+    _leftHandWeight:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 0
+      m_PostInfinity: 0
+      m_RotationOrder: 0
+    _speed: 1
+    _fadeIn: 0
+    _fadeOut: 0
+    _calmsSway: 0
+    _recoilKick: 0
+  - _name: Fire
+    _kind: 1
+    _firstPerson: {fileID: 7400000, guid: 1f3c15faea2cf6849b98c47b935268fe, type: 2}
+    _thirdPersonBody: {fileID: 0}
+    _thirdPersonItem: {fileID: 0}
+    _leftHandWeight:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 0
+      m_PostInfinity: 0
+      m_RotationOrder: 0
+    _speed: 1.8
+    _fadeIn: 0.02
+    _fadeOut: 0.1
+    _calmsSway: 0
+    _recoilKick: 1
+  - _name: Reload
+    _kind: 1
+    _firstPerson: {fileID: 7400000, guid: 242a380ada77e0b4f8f9ba0735429191, type: 2}
+    _thirdPersonBody: {fileID: -623603649343465320, guid: 6dad816c0a1996a4094e65c419cac4ce, type: 3}
+    _thirdPersonItem: {fileID: -623603649343465320, guid: 4b5b1070b43775b498aede9ff4616643, type: 3}
+    _leftHandWeight:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.85
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    _speed: 1
+    _fadeIn: 0.1
+    _fadeOut: 0.15
+    _calmsSway: 1
+    _recoilKick: 0
+  - _name: Reload.Empty
+    _kind: 1
+    _firstPerson: {fileID: 7400000, guid: b8c70a6c6e308dc43b8dfb90021eace5, type: 2}
+    _thirdPersonBody: {fileID: -623603649343465320, guid: 61e1606e90cfb3a42b1f82bac3745e6e, type: 3}
+    _thirdPersonItem: {fileID: -623603649343465320, guid: ef941a0467757d448bb069bd0f3a5440, type: 3}
+    _leftHandWeight:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.1
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 0.85
+        value: 0
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0.33333334
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 0
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0.33333334
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    _speed: 1
+    _fadeIn: 0.1
+    _fadeOut: 0.15
+    _calmsSway: 1
+    _recoilKick: 0

@@ -33,6 +33,9 @@ public sealed class WeaponAimPose : MonoBehaviour
     public float EvaluatedWeight { get; private set; }
     public float CurrentFov => Mathf.Lerp(_hipFov, _aimFov, EvaluatedWeight);
     public float AimFov => _aimFov;
+#if UNITY_EDITOR
+    public Transform AimReference => _aimReference;
+#endif
 
     private void Awake()
     {
@@ -52,6 +55,15 @@ public sealed class WeaponAimPose : MonoBehaviour
         _hipPosition = _motionRoot.localPosition;
         _hipRotation = _motionRoot.localRotation;
         _aimRotation = Quaternion.Euler(_aimLocalEulerAngles);
+    }
+
+    // For a shared rig whose aim pose changes with the held item (the first-person arms).
+    public void SetAimTarget(Vector3 localPosition, Vector3 localEulerAngles, float aimFov)
+    {
+        _aimLocalPosition = localPosition;
+        _aimLocalEulerAngles = localEulerAngles;
+        _aimRotation = Quaternion.Euler(localEulerAngles);
+        _aimFov = aimFov;
     }
 
     public void Tick(bool aiming, float deltaTime)

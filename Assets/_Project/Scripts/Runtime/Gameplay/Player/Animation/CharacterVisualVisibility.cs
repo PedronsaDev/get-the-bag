@@ -66,17 +66,20 @@ public sealed class CharacterVisualVisibility : MonoBehaviour
             foreach (var flash in world.GetComponentsInChildren<WeaponMuzzleFlash>(true))
                 flash.SetPresentationEnabled(!_isLocalOwner);
         }
-        if (firstPerson)
-        {
-            var layer = LayerMask.NameToLayer("LocalViewmodel");
-            if (layer < 0) throw new InvalidOperationException("FP weapons require the LocalViewmodel layer.");
-            foreach (var child in firstPerson.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = layer;
-            foreach (var renderer in firstPerson.GetComponentsInChildren<Renderer>(true))
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-            foreach (var light in firstPerson.GetComponentsInChildren<Light>(true)) light.cullingMask = 1 << layer;
-            foreach (var flash in firstPerson.GetComponentsInChildren<WeaponMuzzleFlash>(true))
-                flash.SetPresentationEnabled(true);
-        }
+        if (firstPerson) ApplyFirstPersonView(firstPerson.gameObject);
+    }
+
+    // Everything under root is drawn only by the local viewmodel camera: arms, item, muzzle flash.
+    public void ApplyFirstPersonView(GameObject root)
+    {
+        var layer = LayerMask.NameToLayer("LocalViewmodel");
+        if (layer < 0) throw new InvalidOperationException("FP weapons require the LocalViewmodel layer.");
+        foreach (var child in root.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = layer;
+        foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+        foreach (var light in root.GetComponentsInChildren<Light>(true)) light.cullingMask = 1 << layer;
+        foreach (var flash in root.GetComponentsInChildren<WeaponMuzzleFlash>(true))
+            flash.SetPresentationEnabled(true);
     }
 
     private void ApplyBody()

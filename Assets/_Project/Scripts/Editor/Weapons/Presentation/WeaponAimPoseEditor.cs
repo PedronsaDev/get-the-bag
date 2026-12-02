@@ -87,7 +87,7 @@ namespace Project.Weapons.Editor
         [DrawGizmo(GizmoType.Active)]
         private static void DrawReference(WeaponAimPose source, GizmoType type)
         {
-            var marker = new SerializedObject(source).FindProperty("_aimReference").objectReferenceValue as Transform;
+            var marker = source.AimReference;
             if (!marker) return;
             var color = Gizmos.color;
             Gizmos.color = Color.blue; Gizmos.DrawRay(marker.position, marker.forward * 0.15f);

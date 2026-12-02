@@ -4,7 +4,7 @@ using Project.Content;
 using Project.Definitions.Weapons;
 using Project.Logging;
 using Project.Player.Combat;
-using Project.Player.Locomotion;
+using Project.Player.Health;
 using PurrNet;
 using UnityEngine;
 
@@ -16,7 +16,7 @@ public class UpperBodyPoseController : MonoBehaviour
     [Header("References")]
     [SerializeField] private CharacterRigBinding _rigBinding;
     [SerializeField] private NetworkAnimator _networkAnimator;
-    [SerializeField] private PlayerDownedState _downedState;
+    [SerializeField] private PlayerHealthSystem _playerHealth;
     [SerializeField] private PlayerWeaponController _weaponController;
     [SerializeField] private OffHandController _offHand;
 
@@ -54,8 +54,8 @@ public class UpperBodyPoseController : MonoBehaviour
         if (!_networkAnimator)
             _networkAnimator = GetComponentInChildren<NetworkAnimator>();
 
-        if (!_downedState)
-            _downedState = GetComponentInChildren<PlayerDownedState>();
+        if (!_playerHealth)
+            _playerHealth = GetComponentInParent<PlayerHealthSystem>() ?? GetComponentInChildren<PlayerHealthSystem>();
 
         if (!_weaponController)
             _weaponController = GetComponentInParent<PlayerWeaponController>();
@@ -64,7 +64,7 @@ public class UpperBodyPoseController : MonoBehaviour
             _offHand = GetComponentInParent<OffHandController>();
 
         if (!_rigBinding || !_rigBinding.BodyAnimator || !_rigBinding.UpperBodyRig ||
-            !_networkAnimator || !_downedState || !_weaponController || !_reloadClip || !_holdClip)
+            !_networkAnimator || !_playerHealth || !_weaponController || !_reloadClip || !_holdClip)
         {
             AppLog.LogError(LogChannel.Animation, "Upper body poses require rig, network Animator, player state and reload clip references.", this);
             enabled = false;
@@ -97,10 +97,10 @@ public class UpperBodyPoseController : MonoBehaviour
 
     private void OnEnable()
     {
-        if (_downedState)
+        if (_playerHealth)
         {
-            _downedState.OnDownedStateChanged += HandleDownedStateChanged;
-            HandleDownedStateChanged(_downedState.IsDowned);
+            _playerHealth.OnDownedStateChanged += HandleDownedStateChanged;
+            HandleDownedStateChanged(_playerHealth.IsDowned);
         }
 
         if (_weaponController)
@@ -112,8 +112,8 @@ public class UpperBodyPoseController : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_downedState)
-            _downedState.OnDownedStateChanged -= HandleDownedStateChanged;
+        if (_playerHealth)
+            _playerHealth.OnDownedStateChanged -= HandleDownedStateChanged;
 
         if (_weaponController)
             _weaponController.OnEquipmentChanged -= HandleWeaponEquipmentChanged;
@@ -230,7 +230,7 @@ public class UpperBodyPoseController : MonoBehaviour
             return;
         }
 
-        if (!_weaponController || !_weaponController.isSpawned || _downedState.IsDowned)
+        if (!_weaponController || !_weaponController.isSpawned || (_playerHealth && _playerHealth.IsDowned))
         {
             _rigBinding.SupportHandRig.weight = 0f;
             return;

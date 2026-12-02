@@ -1,3 +1,4 @@
+using Project.Core.Math;
 using UnityEngine;
 
 namespace Project.Combat.Weapons
@@ -63,9 +64,9 @@ public sealed class WeaponLookSway : MonoBehaviour
         aimWeight = Mathf.Clamp01(aimWeight);
         float responseScale = Mathf.Lerp(1f, _aimResponseMultiplier, aimWeight);
 
-        WeaponSpring.Step(ref _position, ref _positionVelocity, positionTarget, _positionFrequency * responseScale,
+        DampedSpring.Step(ref _position, ref _positionVelocity, positionTarget, _positionFrequency * responseScale,
             _positionDampingRatio, deltaTime);
-        WeaponSpring.Step(ref _rotation, ref _rotationVelocity, rotationTarget, _rotationFrequency * responseScale,
+        DampedSpring.Step(ref _rotation, ref _rotationVelocity, rotationTarget, _rotationFrequency * responseScale,
             _rotationDampingRatio, deltaTime);
 
         _reloadWeight = Mathf.Lerp(_reloadWeight, reloading ? 0f : 1f, 1f - Mathf.Exp(-_weightResponse * deltaTime));

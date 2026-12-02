@@ -1,3 +1,4 @@
+using Project.Core.Math;
 using UnityEngine;
 
 namespace Project.Combat.Weapons
@@ -55,9 +56,9 @@ namespace Project.Combat.Weapons
                 1f - Mathf.Exp(-_positionTargetResponse * deltaTime));
             _rotationTarget = Vector3.Lerp(_rotationTarget, rotationTarget,
                 1f - Mathf.Exp(-_rotationTargetResponse * deltaTime));
-            WeaponSpring.Step(ref _position, ref _positionVelocity, _positionTarget,
+            DampedSpring.Step(ref _position, ref _positionVelocity, _positionTarget,
                 _positionFrequency, _positionDampingRatio, deltaTime);
-            WeaponSpring.Step(ref _rotation, ref _rotationVelocity, _rotationTarget,
+            DampedSpring.Step(ref _rotation, ref _rotationVelocity, _rotationTarget,
                 _rotationFrequency, _rotationDampingRatio, deltaTime);
 
             _reloadWeight = Mathf.Lerp(_reloadWeight, reloading ? 0f : 1f,
