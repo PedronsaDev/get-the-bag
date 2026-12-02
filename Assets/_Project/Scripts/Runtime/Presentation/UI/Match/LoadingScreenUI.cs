@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Project.Content;
 using Project.Match;
 using Project.Definitions.Levels;
 using TMPro;
@@ -137,7 +138,7 @@ public class LoadingScreenUI : MonoBehaviour
             if (def && string.Equals(def.SceneName, scene, System.StringComparison.OrdinalIgnoreCase))
                 return def;
         }
-        return null;
+        return GameContent.FindLevel(scene);
     }
 }
 }

@@ -1,4 +1,5 @@
-using Plugins.Outline;
+using System;
+using System.Collections.Generic;
 using Project.Core.Interaction;
 using Project.Logging;
 using PurrNet;
@@ -7,26 +8,32 @@ using UnityEngine;
 namespace Project.Match
 {
 [RequireComponent(typeof(NetworkIdentity))]
-public class LevelSelectorConsole : NetworkBehaviour, IInteractable
+public class LevelSelectorConsole : NetworkedInteractableBehaviour
 {
+    public const string SelectOptionId = "select";
+    public const string CancelOptionId = "cancel";
+
+    public static event Action<LevelSelectorConsole> OnConsoleInteracted;
+
     [Header("References")]
-    [SerializeField] private RouteSelectionEventChannel _routeSelectionEventChannel;
     [SerializeField] private LevelLaunchController _launchController;
-    [SerializeField] private MeshOutline _outline;
 
     [Header("Settings")]
     [SerializeField, Min(0.2f)] private float _clearHoldSeconds = 1f;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        OnConsoleInteracted = null;
+    }
+
     private bool HasSelection => Launcher && Launcher.HasSelection;
     private string SelectedName => Launcher ? LevelLaunchController.DisplayName(Launcher.Pending) : string.Empty;
 
-    public string InteractionPrompt => HasSelection ? "[F] Change Level" : "[F] Select Level";
-    public string HoldPrompt => HasSelection ? "[Hold F] Cancel Job" : string.Empty;
-    public InteractionMode Mode => HasSelection ? InteractionMode.DualInstantAndHold : InteractionMode.Instant;
-    public float HoldDuration => _clearHoldSeconds;
-    public string TargetName => "Level Selector";
-    public string Subtext => HasSelection ? $"Job: {SelectedName}" : "Choose the next job";
-    public Color AccentColor => new Color(0.2f, 0.8f, 1.0f);
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Level Selector" : _targetName;
+    public override string Subtext => HasSelection ? $"Job: {SelectedName}" : "Choose the next job";
+    public override Color AccentColor => new(0.2f, 0.8f, 1.0f);
+    public override InteractionPriority Priority => InteractionPriority.High;
 
     private bool IsHostOrOffline
     {
@@ -35,16 +42,6 @@ public class LevelSelectorConsole : NetworkBehaviour, IInteractable
             bool isOffline = !NetworkManager.main || NetworkManager.main.isOffline;
             bool isHost = isServer || (NetworkManager.main && NetworkManager.main.isServer);
             return isOffline || isHost;
-        }
-    }
-
-    private void Awake()
-    {
-        if (!_outline) _outline = GetComponent<MeshOutline>();
-        if (!_routeSelectionEventChannel)
-        {
-            _routeSelectionEventChannel =
-                Resources.Load<RouteSelectionEventChannel>(RouteSelectionEventChannel.ResourcePath);
         }
     }
 
@@ -60,12 +57,37 @@ public class LevelSelectorConsole : NetworkBehaviour, IInteractable
         }
     }
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        return string.IsNullOrEmpty(GetDisabledReason(interactor, isHold));
+        string commonReason = GetCommonDisabledReason();
+        bool allowed = string.IsNullOrEmpty(commonReason);
+
+        string selectLabel = HasSelection ? "Change Level" : "Select Level";
+        options.Add(InteractionOption.Press(SelectOptionId, selectLabel, allowed, commonReason));
+
+        if (HasSelection)
+        {
+            options.Add(InteractionOption.Hold(
+                CancelOptionId,
+                "Cancel Job",
+                _clearHoldSeconds,
+                allowed,
+                commonReason));
+        }
     }
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
+    {
+        if (string.Equals(option.Id, CancelOptionId, StringComparison.Ordinal))
+        {
+            if (Launcher) Launcher.ClearSelection();
+            return;
+        }
+
+        OnConsoleInteracted?.Invoke(this);
+    }
+
+    private string GetCommonDisabledReason()
     {
         if (!IsHostOrOffline)
             return HasSelection ? $"Host only. Job: {SelectedName}" : "Host only";
@@ -73,32 +95,7 @@ public class LevelSelectorConsole : NetworkBehaviour, IInteractable
         if (Launcher && Launcher.IsLoading)
             return "Deployment in progress";
 
-        if (isHold && !HasSelection)
-            return "No job selected";
-
         return string.Empty;
-    }
-
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
-    {
-        if (isHold)
-        {
-            if (Launcher) Launcher.ClearSelection();
-            return;
-        }
-
-        if (_routeSelectionEventChannel)
-            _routeSelectionEventChannel.RaiseOnConsoleInteracted(this);
-    }
-
-    public void OnHoverEnter(IPlayerInteractor interactor)
-    {
-        if (_outline) _outline.SetHighlighted(true);
-    }
-
-    public void OnHoverExit(IPlayerInteractor interactor)
-    {
-        if (_outline) _outline.SetHighlighted(false);
     }
 
     public void SelectLevel(string sceneName)

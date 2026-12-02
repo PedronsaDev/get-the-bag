@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
-using Cysharp.Threading.Tasks;
 using Project.Content;
 using Project.Logging;
 using Project.Loot;
@@ -97,17 +95,13 @@ public class LootSpawnDirector : MonoBehaviour
     public void SpawnAll()
     {
         if (!IsServer || _spawned) return;
-        _spawned = true;
-        SpawnAllAsync(destroyCancellationToken).Forget();
-    }
-
-    public System.Random CreateRandom() => new(_seed != 0 ? _seed : Environment.TickCount);
-
-    private async UniTaskVoid SpawnAllAsync(CancellationToken ct)
-    {
-        if (!GameContent.IsLoaded &&
-            await UniTask.WaitUntil(() => GameContent.IsLoaded, cancellationToken: ct).SuppressCancellationThrow())
+        if (!GameContent.IsLoaded)
+        {
+            AppLog.LogError(LogChannel.Match, "[LootSpawnDirector] Game content is not loaded; cannot spawn loot.", this);
             return;
+        }
+
+        _spawned = true;
 
         var points = new List<LootSpawnPoint>();
         var groups = new List<LootSpawnGroup>();
@@ -123,13 +117,9 @@ public class LootSpawnDirector : MonoBehaviour
         {
             try
             {
-                await LootSpawnService.SpawnAsync(item.Loot.Id, item.Position, item.Rotation, ct);
+                LootSpawnService.Spawn(item.Loot.Id, item.Position, item.Rotation);
                 spawned++;
                 value += item.Loot.BaseValue;
-            }
-            catch (OperationCanceledException)
-            {
-                return;
             }
             catch (Exception exception)
             {
@@ -144,6 +134,8 @@ public class LootSpawnDirector : MonoBehaviour
 
         OnLootSpawned?.Invoke(plan);
     }
+
+    public System.Random CreateRandom() => new(_seed != 0 ? _seed : Environment.TickCount);
 
     private static bool IsServer
     {

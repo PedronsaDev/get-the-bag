@@ -9,6 +9,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/Core/Scene_Bootstrap.unity
     guid: 250d8c44932a76a42b6f42816e5fb8be
   - enabled: 1
+    path: Assets/_Project/Scenes/Core/Scene_Intro.unity
+    guid: 60c44317a475c4b4e9eea63586528f99
+  - enabled: 1
     path: Assets/_Project/Scenes/Scene_Hub.unity
     guid: 2ee9169da8a1edf479c749042f09063d
   - enabled: 1

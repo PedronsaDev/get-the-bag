@@ -11,21 +11,30 @@ namespace Project.Match.Zones
 [RequireComponent(typeof(AreaPlayerDetector))]
 public class ExtractionZone : NetworkBehaviour
 {
+    public static ExtractionZone Active { get; private set; }
+
     [Header("References")] 
     [SerializeField] private AreaPlayerDetector _detector;
     
     [Header("Settings")]
     [SerializeField] private float _countdownDuration = 30f;
-    
-    public SyncVar<float> HoldoutProgress = new();
+
     public SyncVar<bool> IsActivated = new();
     public SyncVar<bool> IsCountdownActive = new();
     public SyncVar<float> CountdownRemaining = new();
+
+    public float CountdownDuration => _countdownDuration;
+    public float HoldoutNormalized => _countdownDuration > 0.001f && IsCountdownActive.value
+        ? Mathf.Clamp01(1f - CountdownRemaining.value / _countdownDuration)
+        : 0f;
     
     public event Action OnExtractionActivated;
     public event Action<PlayerID, bool> OnPlayerExtractionResolved; // player, extracted or not
     
     private CountdownTimer _exfilTimer;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => Active = null;
     
     private bool IsServerAuthority =>
         isServer || (NetworkManager.main && NetworkManager.main.isServer) ||
@@ -33,6 +42,7 @@ public class ExtractionZone : NetworkBehaviour
 
     private void Awake()
     {
+        Active = this;
         CountdownRemaining.sendIntervalInSeconds = MatchSync.CountdownSendInterval;
 
         if (!_detector)
@@ -42,6 +52,13 @@ public class ExtractionZone : NetworkBehaviour
 
         _exfilTimer = new CountdownTimer(_countdownDuration);
         _exfilTimer.OnTimerStop += HandleExfilTimerStop;
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (Active == this)
+            Active = null;
     }
 
     private void OnDisable()

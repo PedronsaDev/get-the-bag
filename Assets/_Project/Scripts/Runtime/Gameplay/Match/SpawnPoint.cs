@@ -48,7 +48,7 @@ public class SpawnPoint : MonoBehaviour
     [SerializeField] private float _maxSlopeAngle = 45f;
 
     private static readonly List<SpawnPoint> s_ActiveSpawnPoints = new();
-    private static bool s_ProviderRegistered = false;
+    private static PurrNet.PlayerSpawner s_RegisteredSpawner;
 
     public bool IsEnabled
     {
@@ -77,7 +77,7 @@ public class SpawnPoint : MonoBehaviour
     private static void ResetStaticState()
     {
         s_ActiveSpawnPoints.Clear();
-        s_ProviderRegistered = false;
+        s_RegisteredSpawner = null;
     }
 
     private void OnEnable()
@@ -109,15 +109,12 @@ public class SpawnPoint : MonoBehaviour
 
     private void RegisterProviderIfNeeded()
     {
-        if (s_ProviderRegistered)
+        var spawner = FindAnyObjectByType<PurrNet.PlayerSpawner>();
+        if (!spawner || s_RegisteredSpawner == spawner)
             return;
 
-        var spawner = FindAnyObjectByType<PurrNet.PlayerSpawner>();
-        if (spawner)
-        {
-            spawner.SetRespawnPointProvider(new ValidatedSpawnPointProvider(spawner));
-            s_ProviderRegistered = true;
-        }
+        spawner.SetRespawnPointProvider(new ValidatedSpawnPointProvider(spawner));
+        s_RegisteredSpawner = spawner;
     }
 
     public ValidationInfo Validate(bool checkOverlap = true)

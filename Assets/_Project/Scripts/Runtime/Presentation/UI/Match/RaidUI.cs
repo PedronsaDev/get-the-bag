@@ -1,4 +1,3 @@
-using System;
 using Project.Match;
 using TMPro;
 using UnityEngine;
@@ -15,6 +14,7 @@ public class RaidUI : MonoBehaviour
     [SerializeField] private TMP_Text _timeText;
     
     private RaidManager _raidManager;
+    private int _lastDisplayedSeconds = -1;
 
     private void Awake()
     {
@@ -30,8 +30,6 @@ public class RaidUI : MonoBehaviour
         {
             _raidEventChannel.OnRaidManagerUpdated += OnRaidManagerUpdated;
             _raidEventChannel.OnStateChanged += OnStateChanged;
-            _raidEventChannel.OnRaidFailed += OnRaidFailed;
-            _raidEventChannel.OnRaidCompleted += OnRaidCompleted;
         }
 
         if (!_raidManager && RaidManager.Instance)
@@ -39,7 +37,8 @@ public class RaidUI : MonoBehaviour
             _raidManager = RaidManager.Instance;
         }
 
-        UpdatePanelVisibility(_raidManager ? _raidManager.CurrentState.value : RaidState.WaitingAtPlatform);
+        _lastDisplayedSeconds = -1;
+        UpdatePanelVisibility(_raidManager ? _raidManager.CurrentState.value : RaidState.Preparing);
     }
 
     private void OnDisable()
@@ -48,29 +47,41 @@ public class RaidUI : MonoBehaviour
         {
             _raidEventChannel.OnRaidManagerUpdated -= OnRaidManagerUpdated;
             _raidEventChannel.OnStateChanged -= OnStateChanged;
-            _raidEventChannel.OnRaidFailed -= OnRaidFailed;
-            _raidEventChannel.OnRaidCompleted -= OnRaidCompleted;
         }
+
+        _raidManager = null;
+        _lastDisplayedSeconds = -1;
+        UpdatePanelVisibility(RaidState.Preparing);
+        if (_timeText)
+            _timeText.text = string.Empty;
     }
 
     private void Update()
     {
-        if (_raidManager && _raidManager.CurrentState.value is RaidState.InRaid or RaidState.ExtractionAvailable or RaidState.ExtractionHoldout)
+        if (!_raidManager || !_raidManager.IsRaidActive)
         {
-            float seconds = Mathf.Max(0f, _raidManager.TimeRemaining.value);
-            TimeSpan timeSpan = TimeSpan.FromSeconds(seconds);
-            if (_timeText)
-            {
-                _timeText.text = timeSpan.ToString(@"mm\:ss");
-                _timeText.color = seconds < 300f ? SoftRed : Color.white;
-            }
+            if (_rootContainer && _rootContainer.activeSelf)
+                UpdatePanelVisibility(RaidState.Preparing);
+            return;
+        }
+
+        int wholeSeconds = Mathf.CeilToInt(Mathf.Max(0f, _raidManager.TimeRemaining.value));
+        if (wholeSeconds == _lastDisplayedSeconds)
+            return;
+
+        _lastDisplayedSeconds = wholeSeconds;
+        if (_timeText)
+        {
+            _timeText.SetText("{0:00}:{1:00}", (float)(wholeSeconds / 60), (float)(wholeSeconds % 60));
+            _timeText.color = wholeSeconds < 300 ? SoftRed : Color.white;
         }
     }
 
     private void OnRaidManagerUpdated(RaidManager raidManager)
     {
         _raidManager = raidManager;
-        UpdatePanelVisibility(_raidManager ? _raidManager.CurrentState.value : RaidState.WaitingAtPlatform);
+        _lastDisplayedSeconds = -1;
+        UpdatePanelVisibility(_raidManager ? _raidManager.CurrentState.value : RaidState.Preparing);
     }
 
     private void OnStateChanged(RaidState newState)
@@ -80,20 +91,12 @@ public class RaidUI : MonoBehaviour
 
     private void UpdatePanelVisibility(RaidState state)
     {
+        bool visible = state is RaidState.InRaid or RaidState.ExtractionHoldout;
+        if (!visible)
+            _lastDisplayedSeconds = -1;
+
         if (_rootContainer)
-        {
-            _rootContainer.SetActive(state is RaidState.InRaid or RaidState.ExtractionAvailable or RaidState.ExtractionHoldout);
-        }
-    }
-
-    private void OnRaidFailed()
-    {
-        
-    }
-
-    private void OnRaidCompleted()
-    {
-        
+            _rootContainer.SetActive(visible);
     }
 }
 }

@@ -2,7 +2,6 @@ using System;
 using Cysharp.Threading.Tasks;
 using Project.Networking.Scenes;
 using UnityEngine;
-using Project.Core;
 
 namespace Project.Match
 {
@@ -10,11 +9,16 @@ public static class LevelLoadingStatus
 {
     public const float DefaultMinimumSeconds = 3f;
 
+    public static event Action OnShown;
+    public static event Action OnHidden;
+
     public static string TargetScene { get; internal set; } = string.Empty;
     public static float SceneProgress { get; internal set; }
     public static bool IsShowing { get; internal set; }
-
     public static float ShownSince { get; internal set; }
+
+    /// <summary>How long the transition screen takes to fade in before scene loading starts. Set by TransitionUI.</summary>
+    public static float FadeInSeconds { get; set; }
 
     /// <summary>
     /// The loading screen stays up at least this long, and a level does not go live sooner.
@@ -29,40 +33,44 @@ public static class LevelLoadingStatus
         !IsShowing || MinimumSeconds <= 0f ? 1f : Mathf.Clamp01(ElapsedSeconds / MinimumSeconds);
 
     public static bool MinimumTimePassed => MinimumProgress >= 1f;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        OnShown = null;
+        OnHidden = null;
+        TargetScene = string.Empty;
+        SceneProgress = 0f;
+        IsShowing = false;
+        ShownSince = 0f;
+        FadeInSeconds = 0f;
+        MinimumSeconds = DefaultMinimumSeconds;
+    }
+
+    internal static void RaiseShown() => OnShown?.Invoke();
+    internal static void RaiseHidden() => OnHidden?.Invoke();
 }
 
 internal static class LevelLoadingScreenBridge
 {
-    private static TransitionEventChannel _channel;
     private static int _showId;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        _showId = 0;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Install()
     {
-        // Unsubscribe first: with domain reload disabled, statics survive between play sessions.
+        // Unsubscribe first: with domain reload disabled, subscriptions survive between play sessions.
         NetworkSceneCoordinator.OnLoadingScreenRequested -= HandleRequested;
         NetworkSceneCoordinator.OnLoadingScreenReleased -= HandleReleased;
         NetworkSceneCoordinator.OnLoadingProgress -= HandleProgress;
         NetworkSceneCoordinator.OnLoadingScreenRequested += HandleRequested;
         NetworkSceneCoordinator.OnLoadingScreenReleased += HandleReleased;
         NetworkSceneCoordinator.OnLoadingProgress += HandleProgress;
-        _channel = null;
-        _showId = 0;
-        LevelLoadingStatus.TargetScene = string.Empty;
-        LevelLoadingStatus.SceneProgress = 0f;
-        LevelLoadingStatus.IsShowing = false;
-        LevelLoadingStatus.ShownSince = 0f;
-        LevelLoadingStatus.MinimumSeconds = LevelLoadingStatus.DefaultMinimumSeconds;
-    }
-
-    private static TransitionEventChannel Channel
-    {
-        get
-        {
-            if (!_channel)
-                _channel = Resources.Load<TransitionEventChannel>(TransitionEventChannel.ResourcePath);
-            return _channel;
-        }
     }
 
     private static void HandleRequested(string sceneName)
@@ -73,14 +81,14 @@ internal static class LevelLoadingScreenBridge
         // The coordinator reads this right after raising the request and waits before loading the scene,
         // so the new level is never visible under a half-faded screen.
         NetworkSceneCoordinator.LoadingScreenFadeInSeconds =
-            LevelLoadingStatus.IsShowing || !Channel ? 0f : Channel.FadeInSeconds;
+            LevelLoadingStatus.IsShowing ? 0f : LevelLoadingStatus.FadeInSeconds;
 
         if (LevelLoadingStatus.IsShowing) return;
 
         _showId++;
         LevelLoadingStatus.IsShowing = true;
         LevelLoadingStatus.ShownSince = Time.unscaledTime;
-        if (Channel) Channel.RaiseOnTransitionStarted();
+        LevelLoadingStatus.RaiseShown();
     }
 
     private static void HandleProgress(float progress)
@@ -113,7 +121,7 @@ internal static class LevelLoadingScreenBridge
         }
 
         LevelLoadingStatus.IsShowing = false;
-        if (Channel) Channel.RaiseOnTransitionCompleted();
+        LevelLoadingStatus.RaiseHidden();
     }
 
     private static async UniTaskVoid ReleaseLaterAsync(int showId, float delay)

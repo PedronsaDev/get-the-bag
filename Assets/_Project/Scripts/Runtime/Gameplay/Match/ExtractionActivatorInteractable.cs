@@ -1,69 +1,61 @@
-using System;
+using System.Collections.Generic;
 using Project.Core.Interaction;
+using Project.Logging;
 using Project.Match.Zones;
 using PurrNet;
 using UnityEngine;
 
 namespace Project.Match
 {
-public class ExtractionActivatorInteractable : NetworkBehaviour, IInteractable
+public class ExtractionActivatorInteractable : NetworkedInteractableBehaviour
 {
+    public const string ActivateOptionId = "activate_extraction";
+    private const float MaxServerInteractDistance = 5.0f;
+
     [Header("References")]
     [SerializeField] private ExtractionZone _extractionZone;
-    
-    public SyncVar<bool> ExtractionActivated = new();
-    
-    public string InteractionPrompt => "[F] Activate Extraction";
-    public string HoldPrompt { get; }
-    public string TargetName { get; }
-    public string Subtext { get; }
-    public Color AccentColor { get; }
-    public InteractionMode Mode => InteractionMode.Instant;
-    public float HoldDuration { get; }
-    
-    private bool IsServerAuthority =>
-        isServer || (NetworkManager.main && NetworkManager.main.isServer) ||
-        (!NetworkManager.main || NetworkManager.main.isOffline);
 
-    private void Awake()
+    public SyncVar<bool> ExtractionActivated = new();
+
+    public override string TargetName => string.IsNullOrEmpty(_targetName) ? "Extraction" : _targetName;
+    public override InteractionPriority Priority => InteractionPriority.High;
+
+    protected override void Awake()
     {
+        base.Awake();
         if (!_extractionZone)
-        {
             _extractionZone = FindAnyObjectByType<ExtractionZone>();
-        }
     }
 
     private static bool RaidAllowsExtraction => !RaidManager.Instance || RaidManager.Instance.IsRaidActive;
 
-    public bool CanInteract(IPlayerInteractor interactor, bool isHold = false)
+    public override void PopulateOptions(in InteractionContext context, List<InteractionOption> options)
     {
-        return !ExtractionActivated.value && RaidAllowsExtraction;
+        bool allowed = !ExtractionActivated.value && RaidAllowsExtraction;
+        string disabledReason = allowed
+            ? null
+            : (!RaidAllowsExtraction ? "The raid is not active." : "Extraction is already active.");
+
+        options.Add(InteractionOption.Press(ActivateOptionId, "Activate Extraction", allowed, disabledReason));
     }
 
-    public string GetDisabledReason(IPlayerInteractor interactor, bool isHold = false)
-    {
-        if (!RaidAllowsExtraction) return "The raid is not active.";
-        return "Extraction is already active.";
-    }
-
-    public void OnInteract(IPlayerInteractor interactor, bool isHold)
+    public override void OnInteract(in InteractionContext context, in InteractionOption option)
     {
         if (ExtractionActivated.value)
             return;
 
         if (IsServerAuthority)
-        {
             TriggerActivationServer();
-        }
         else
-        {
             RpcRequestActivateExtraction();
-        }
     }
 
     [ServerRpc(requireOwnership: false)]
     private void RpcRequestActivateExtraction(RPCInfo info = default)
     {
+        if (!TryValidateServerSender(info, out _, MaxServerInteractDistance))
+            return;
+
         TriggerActivationServer();
     }
 
@@ -75,28 +67,12 @@ public class ExtractionActivatorInteractable : NetworkBehaviour, IInteractable
         ExtractionActivated.value = true;
 
         if (!_extractionZone)
-        {
             _extractionZone = FindAnyObjectByType<ExtractionZone>();
-        }
 
         if (_extractionZone)
-        {
             _extractionZone.ActivateExtraction();
-        }
         else
-        {
-            Project.Logging.AppLog.LogError(Project.Logging.LogChannel.Match, $"[{nameof(ExtractionActivatorInteractable)}] ExtractionZone not found in scene!", this);
-        }
-    }
-
-    public void OnHoverEnter(IPlayerInteractor interactor)
-    {
-        
-    }
-
-    public void OnHoverExit(IPlayerInteractor interactor)
-    {
-        
+            AppLog.LogError(LogChannel.Match, $"[{nameof(ExtractionActivatorInteractable)}] ExtractionZone not found in scene!", this);
     }
 
 #if UNITY_EDITOR
@@ -105,15 +81,11 @@ public class ExtractionActivatorInteractable : NetworkBehaviour, IInteractable
         if (!_extractionZone)
         {
             Gizmos.color = Color.yellowNice;
-            Gizmos.DrawSphere(transform.position, 2f);
+            Gizmos.DrawWireSphere(transform.position, 0.5f);
             return;
         }
-        
-        Gizmos.color = Color.red;
-        
-        if (_extractionZone.IsActivated) 
-            Gizmos.color = Color.green;
-        
+
+        Gizmos.color = _extractionZone.IsActivated.value ? Color.green : Color.red;
         Gizmos.DrawLine(transform.position, _extractionZone.transform.position);
     }
 #endif

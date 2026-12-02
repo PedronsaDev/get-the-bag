@@ -8,6 +8,7 @@ using Project.Loot;
 using Project.Loot.World;
 using Project.Definitions.Loot;
 using Project.Networking.Scenes;
+using Project.Player.Health;
 using PurrNet;
 using UnityEngine;
 
@@ -15,9 +16,8 @@ namespace Project.Match
 {
 public enum RaidState
 {
-    WaitingAtPlatform,
+    Preparing,
     InRaid,
-    ExtractionAvailable,
     ExtractionHoldout,
     Completed,
     Failed
@@ -66,14 +66,18 @@ public class RaidManager : NetworkBehaviour
     private readonly List<DuffleBagItemEntry> _securedItems = new();
 
     public bool IsRaidActive =>
-        CurrentState.value is RaidState.InRaid or RaidState.ExtractionAvailable or RaidState.ExtractionHoldout;
+        CurrentState.value is RaidState.InRaid or RaidState.ExtractionHoldout;
     public bool IsResolved => CurrentState.value is RaidState.Completed or RaidState.Failed;
 
     private bool IsServerAuthority =>
         isServer || (NetworkManager.main && NetworkManager.main.isServer) || (!NetworkManager.main || NetworkManager.main.isOffline);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics() => _runCounter = 0;
+    private static void ResetStatics()
+    {
+        Instance = null;
+        _runCounter = 0;
+    }
 
     private void Awake()
     {
@@ -103,18 +107,6 @@ public class RaidManager : NetworkBehaviour
             Instance = null;
     }
 
-    private void OnEnable()
-    {
-        if (_raidEvents)
-            _raidEvents.OnInfilCompleted += HandleInfilCompleted;
-    }
-
-    private void OnDisable()
-    {
-        if (_raidEvents)
-            _raidEvents.OnInfilCompleted -= HandleInfilCompleted;
-    }
-
     private void Start()
     {
         if (_raidEvents)
@@ -122,7 +114,7 @@ public class RaidManager : NetworkBehaviour
 
         if (IsServerAuthority)
         {
-            SetState(RaidState.WaitingAtPlatform);
+            SetState(RaidState.Preparing);
 
             _gate = LevelReadyGate.Instance;
             if (_gate)
@@ -135,13 +127,7 @@ public class RaidManager : NetworkBehaviour
 
     private void HandleGatePhaseChanged(LevelPhase phase)
     {
-        if (phase == LevelPhase.Live && CurrentState.value == RaidState.WaitingAtPlatform)
-            SetState(RaidState.InRaid);
-    }
-
-    private void HandleInfilCompleted()
-    {
-        if (IsServerAuthority && CurrentState.value == RaidState.WaitingAtPlatform)
+        if (phase == LevelPhase.Live && CurrentState.value == RaidState.Preparing)
             SetState(RaidState.InRaid);
     }
 
@@ -235,6 +221,13 @@ public class RaidManager : NetworkBehaviour
         {
             var pawn = activePlayers[i];
             if (!pawn) continue;
+
+            var playerHealth = pawn.transform.root.GetComponentInChildren<PlayerHealthSystem>(true);
+            if (playerHealth)
+            {
+                playerHealth.SetInvulnerable(true);
+                continue;
+            }
 
             var health = pawn.transform.root.GetComponentInChildren<HealthComponent>(true);
             if (health) health.SetInvulnerable(true);
@@ -362,7 +355,7 @@ public class RaidManager : NetworkBehaviour
     private static int CountBagsWithLoot(IDuffleBagCarrier carrier)
     {
         int bags = carrier.StowedItems.Count > 0 ? 1 : 0;
-        if (carrier.HasHandBag) bags++;
+        if (carrier.HasHandBag && carrier.HandBagItems.Count > 0) bags++;
         return bags;
     }
 
@@ -424,9 +417,9 @@ public class RaidManager : NetworkBehaviour
         {
             var previous = CurrentState.value;
             CurrentState.value = newState;
-            if (newState == RaidState.WaitingAtPlatform)
+            if (newState == RaidState.Preparing)
                 TimeRemaining.value = 1200f;
-            if (newState == RaidState.InRaid && previous == RaidState.WaitingAtPlatform && _giveBagsOnStart)
+            if (newState == RaidState.InRaid && previous == RaidState.Preparing && _giveBagsOnStart)
                 GiveStartingBags();
         }
     }
@@ -456,16 +449,6 @@ public class RaidManager : NetworkBehaviour
 
         if (!_raidEvents)
             return;
-
-        switch (newState)
-        {
-            case RaidState.Completed:
-                _raidEvents.RaiseRaidCompleted();
-                break;
-            case RaidState.Failed:
-                _raidEvents.RaiseRaidFailed();
-                break;
-        }
 
         _raidEvents.RaiseStateChanged(newState);
     }

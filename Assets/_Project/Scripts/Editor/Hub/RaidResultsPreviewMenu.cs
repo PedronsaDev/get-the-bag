@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Project.Logging;
 using Project.Match;
 using Project.Definitions.Loot;
 using Project.UI.Match;
@@ -8,7 +9,7 @@ using UnityEngine;
 
 namespace Project.Hub.Editor
 {
-public static class ResultsScreenSetup
+public static class RaidResultsPreviewMenu
 {
     private const string PreviewMenu = "Tools/UI/Preview Raid Results/";
 
@@ -71,7 +72,7 @@ public static class ResultsScreenSetup
         var channel = Resources.Load<RaidEventChannel>(RaidEventChannel.ResourcePath);
         if (!channel)
         {
-            Debug.LogError("[ResultsScreenSetup] RaidEventChannel not found in Resources/EventChannels.");
+            AppLog.LogError(LogChannel.UI, "[RaidResultsPreviewMenu] RaidEventChannel not found in Resources/EventChannels.");
             return;
         }
 

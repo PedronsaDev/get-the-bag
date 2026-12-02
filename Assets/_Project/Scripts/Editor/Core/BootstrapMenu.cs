@@ -4,19 +4,34 @@ namespace Project.Core.Editor
 {
 public static class BootstrapMenu
 {
-    private const string MENU_PATH = "Tools/Core/Auto-Bootstrap On Play";
+    private const string AutoBootstrapMenuPath = "Tools/Core/Auto-Bootstrap On Play";
+    private const string SkipIntroMenuPath = "Tools/Core/Skip Intro In Editor";
 
-    [MenuItem(MENU_PATH)]
+    [MenuItem(AutoBootstrapMenuPath)]
     private static void ToggleAutoBootstrap()
     {
         bool current = EditorPrefs.GetBool("AutoBootstrap_Enabled", true);
         EditorPrefs.SetBool("AutoBootstrap_Enabled", !current);
     }
 
-    [MenuItem(MENU_PATH, true)]
+    [MenuItem(AutoBootstrapMenuPath, true)]
     private static bool ValidateToggleAutoBootstrap()
     {
-        Menu.SetChecked(MENU_PATH, EditorPrefs.GetBool("AutoBootstrap_Enabled", true));
+        Menu.SetChecked(AutoBootstrapMenuPath, EditorPrefs.GetBool("AutoBootstrap_Enabled", true));
+        return true;
+    }
+
+    [MenuItem(SkipIntroMenuPath)]
+    private static void ToggleSkipIntro()
+    {
+        bool current = EditorPrefs.GetBool("SkipIntroInEditor", false);
+        EditorPrefs.SetBool("SkipIntroInEditor", !current);
+    }
+
+    [MenuItem(SkipIntroMenuPath, true)]
+    private static bool ValidateToggleSkipIntro()
+    {
+        Menu.SetChecked(SkipIntroMenuPath, EditorPrefs.GetBool("SkipIntroInEditor", false));
         return true;
     }
 }

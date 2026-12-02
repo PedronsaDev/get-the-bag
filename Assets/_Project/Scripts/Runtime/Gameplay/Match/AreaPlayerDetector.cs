@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using PurrNet;
-using UnityEngine;
 using Project.Core.Player;
 using Project.Logging;
+using PurrNet;
+using UnityEngine;
 
 namespace Project.Match
 {
@@ -18,22 +18,24 @@ public class AreaPlayerDetector : NetworkBehaviour
     [SerializeField] private bool _requireLivingPlayersOnly = true;
 
     private readonly Dictionary<Collider, PlayerID> _colliderToPlayer = new();
-
     private readonly Dictionary<PlayerID, HashSet<Collider>> _playerColliders = new();
 
+    // Reusable scratch buffers (zero allocations in FixedUpdate / EvaluateAreaState).
     private readonly Collider[] _overlapBuffer = new Collider[64];
     private readonly HashSet<Collider> _currentScanColliders = new();
     private readonly List<Collider> _collidersToRemove = new();
+    private readonly List<Collider> _deadCollidersBuffer = new();
+    private readonly List<PlayerID> _playersToRemove = new();
 
     private Collider _cachedCollider;
     private BoxCollider _cachedBox;
     private SphereCollider _cachedSphere;
 
-    [Header("Networked State")] 
+    [Header("Networked State")]
     public SyncVar<int> PlayersInsideCount = new(0);
     public SyncVar<int> TotalRequiredCount = new(0);
     public SyncVar<bool> AreAllPlayersInside = new(false);
-    
+
     public IReadOnlyCollection<PlayerID> PlayersInside => _playerColliders.Keys;
 
     public event Action OnAllPlayersEntered;
@@ -41,7 +43,7 @@ public class AreaPlayerDetector : NetworkBehaviour
     public event Action<PlayerID> OnPlayerEnteredArea;
     public event Action<PlayerID> OnPlayerExitedArea;
     public event Action OnAreaOccupancyChanged;
-    
+
     private bool _isEnabled = true;
 
     private bool IsServerAuthority =>
@@ -56,9 +58,7 @@ public class AreaPlayerDetector : NetworkBehaviour
         _isEnabled = _startEnabled;
 
         if (_cachedCollider)
-        {
             _cachedCollider.isTrigger = true;
-        }
 
         if (TryGetComponent(out Rigidbody rb))
         {
@@ -69,8 +69,8 @@ public class AreaPlayerDetector : NetworkBehaviour
         int selfLayer = LayerMask.NameToLayer("PlayerSelf");
         int othersLayer = LayerMask.NameToLayer("PlayerOthers");
 
-        if (selfLayer != -1) _playerLayer |= (1 << selfLayer);
-        if (othersLayer != -1) _playerLayer |= (1 << othersLayer);
+        if (selfLayer != -1) _playerLayer |= 1 << selfLayer;
+        if (othersLayer != -1) _playerLayer |= 1 << othersLayer;
     }
 
     private void FixedUpdate()
@@ -78,89 +78,89 @@ public class AreaPlayerDetector : NetworkBehaviour
         if (!IsServerAuthority || !_isEnabled)
             return;
 
-        PerformSpatialScan();
+        bool occupancyChanged = PerformSpatialScan();
+
+        // Also re-evaluate whenever the required living/connected player count shifts outside this zone
+        // (e.g., a teammate dies or disconnects while another player is already standing inside).
+        int totalRequired = GetTotalRequiredPlayerCount();
+        bool requiredChanged = totalRequired != TotalRequiredCount.value ||
+                               _playerColliders.Count != PlayersInsideCount.value;
+
+        if (occupancyChanged || requiredChanged)
+            EvaluateAreaState();
     }
 
-    private void PerformSpatialScan()
+    private bool PerformSpatialScan()
     {
         _currentScanColliders.Clear();
+        bool changed = false;
 
-        int hitCount = 0;
-        if (_cachedBox)
-        {
-            Vector3 center = _cachedBox.transform.TransformPoint(_cachedBox.center);
-            Vector3 halfExtents = Vector3.Scale(_cachedBox.size * 0.5f, _cachedBox.transform.lossyScale);
-            halfExtents = new Vector3(Mathf.Abs(halfExtents.x), Mathf.Abs(halfExtents.y), Mathf.Abs(halfExtents.z));
-            hitCount = UnityEngine.Physics.OverlapBoxNonAlloc(center, halfExtents, _overlapBuffer,
-                _cachedBox.transform.rotation, _playerLayer, QueryTriggerInteraction.Collide);
-        }
-        else if (_cachedSphere)
-        {
-            Vector3 center = _cachedSphere.transform.TransformPoint(_cachedSphere.center);
-            float radius = _cachedSphere.radius * Mathf.Max(Mathf.Abs(_cachedSphere.transform.lossyScale.x),
-                Mathf.Max(Mathf.Abs(_cachedSphere.transform.lossyScale.y),
-                    Mathf.Abs(_cachedSphere.transform.lossyScale.z)));
-            hitCount = UnityEngine.Physics.OverlapSphereNonAlloc(center, radius, _overlapBuffer, _playerLayer,
-                QueryTriggerInteraction.Collide);
-        }
-        else if (_cachedCollider)
-        {
-            hitCount = UnityEngine.Physics.OverlapBoxNonAlloc(_cachedCollider.bounds.center,
-                _cachedCollider.bounds.extents, _overlapBuffer, Quaternion.identity, _playerLayer,
-                QueryTriggerInteraction.Collide);
-        }
-
+        int hitCount = QueryZoneOverlaps();
         for (int i = 0; i < hitCount; i++)
         {
             Collider hit = _overlapBuffer[i];
-            if (hit)
-            {
-                _currentScanColliders.Add(hit);
-                RegisterColliderEnter(hit);
-            }
+            if (!hit)
+                continue;
+
+            // Ignore dead players when only living players qualify.
+            if (!TryGetEligiblePlayerID(hit, out PlayerID playerId))
+                continue;
+
+            _currentScanColliders.Add(hit);
+            if (RegisterColliderEnter(hit, playerId))
+                changed = true;
         }
 
         _collidersToRemove.Clear();
         foreach (var trackedCollider in _colliderToPlayer.Keys)
         {
             if (!trackedCollider || !_currentScanColliders.Contains(trackedCollider))
-            {
                 _collidersToRemove.Add(trackedCollider);
-            }
         }
 
-        foreach (var t in _collidersToRemove)
+        for (int i = 0; i < _collidersToRemove.Count; i++)
         {
-            RegisterColliderExit(t);
+            if (RegisterColliderExit(_collidersToRemove[i]))
+                changed = true;
         }
+
+        return changed;
     }
 
-    private void OnTriggerEnter(Collider other)
+    private int QueryZoneOverlaps()
     {
-        if (!IsServerAuthority || !_isEnabled)
-            return;
+        if (_cachedBox)
+        {
+            Vector3 center = _cachedBox.transform.TransformPoint(_cachedBox.center);
+            Vector3 halfExtents = Vector3.Scale(_cachedBox.size * 0.5f, _cachedBox.transform.lossyScale);
+            halfExtents = new Vector3(Mathf.Abs(halfExtents.x), Mathf.Abs(halfExtents.y), Mathf.Abs(halfExtents.z));
+            return UnityEngine.Physics.OverlapBoxNonAlloc(center, halfExtents, _overlapBuffer,
+                _cachedBox.transform.rotation, _playerLayer, QueryTriggerInteraction.Collide);
+        }
 
-        RegisterColliderEnter(other);
+        if (_cachedSphere)
+        {
+            Vector3 center = _cachedSphere.transform.TransformPoint(_cachedSphere.center);
+            Vector3 scale = _cachedSphere.transform.lossyScale;
+            float radius = _cachedSphere.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            return UnityEngine.Physics.OverlapSphereNonAlloc(center, radius, _overlapBuffer, _playerLayer,
+                QueryTriggerInteraction.Collide);
+        }
+
+        if (_cachedCollider)
+        {
+            return UnityEngine.Physics.OverlapBoxNonAlloc(_cachedCollider.bounds.center,
+                _cachedCollider.bounds.extents, _overlapBuffer, Quaternion.identity, _playerLayer,
+                QueryTriggerInteraction.Collide);
+        }
+
+        return 0;
     }
 
-    private void OnTriggerExit(Collider other)
+    private bool RegisterColliderEnter(Collider other, PlayerID playerId)
     {
-        if (!IsServerAuthority || !_isEnabled)
-            return;
-
-        RegisterColliderExit(other);
-    }
-
-    private void RegisterColliderEnter(Collider other)
-    {
-        if (!other)
-            return;
-
         if (_colliderToPlayer.ContainsKey(other))
-            return;
-
-        if (!TryGetPlayerID(other, out PlayerID playerId))
-            return;
+            return false;
 
         _colliderToPlayer[other] = playerId;
 
@@ -178,22 +178,24 @@ public class AreaPlayerDetector : NetworkBehaviour
             if (_enableDebugLogs)
             {
                 AppLog.Log(LogChannel.Match,
-                    $"[AreaPlayerDetector] Player '{playerId}' ENTERED zone '{name}'. Active players inside: {_playerColliders.Count}", this);
+                    $"[AreaPlayerDetector] Player '{playerId}' ENTERED zone '{name}'. Inside: {_playerColliders.Count}", this);
             }
 
             OnPlayerEnteredArea?.Invoke(playerId);
-            EvaluateAreaState();
+            return true;
         }
+
+        return false;
     }
 
-    private void RegisterColliderExit(Collider other)
+    private bool RegisterColliderExit(Collider other)
     {
         // Destroyed Unity colliders still have dictionary keys that must be removed.
         if (ReferenceEquals(other, null))
-            return;
+            return false;
 
         if (!_colliderToPlayer.Remove(other, out PlayerID playerId))
-            return;
+            return false;
 
         if (_playerColliders.TryGetValue(playerId, out var colliders))
         {
@@ -206,27 +208,29 @@ public class AreaPlayerDetector : NetworkBehaviour
                 if (_enableDebugLogs)
                 {
                     AppLog.Log(LogChannel.Match,
-                        $"[AreaPlayerDetector] Player '{playerId}' EXITED zone '{name}'. Remaining players inside: {_playerColliders.Count}", this);
+                        $"[AreaPlayerDetector] Player '{playerId}' EXITED zone '{name}'. Remaining: {_playerColliders.Count}", this);
                 }
 
                 OnPlayerExitedArea?.Invoke(playerId);
                 OnPlayerLeft?.Invoke();
-                EvaluateAreaState();
+                return true;
             }
         }
+
+        return false;
     }
 
-    private bool TryGetPlayerID(Collider other, out PlayerID playerId)
+    private bool TryGetEligiblePlayerID(Collider other, out PlayerID playerId)
     {
         playerId = default;
 
-        if (!other)
-            return false;
-
-        if ((_playerLayer.value & (1 << other.gameObject.layer)) == 0)
+        if (!other || (_playerLayer.value & (1 << other.gameObject.layer)) == 0)
             return false;
 
         var playerIdentifier = other.GetComponentInParent<PlayerIdentifier>();
+        if (_requireLivingPlayersOnly && playerIdentifier && playerIdentifier.IsDead)
+            return false;
+
         if (playerIdentifier && playerIdentifier.PlayerID.HasValue)
         {
             playerId = playerIdentifier.PlayerID.Value;
@@ -240,7 +244,7 @@ public class AreaPlayerDetector : NetworkBehaviour
             return true;
         }
 
-        // Offline singleplayer fallback only
+        // Offline singleplayer fallback only.
         if (!NetworkManager.main || NetworkManager.main.isOffline)
         {
             if (playerIdentifier || identity || other.CompareTag("Player") ||
@@ -259,13 +263,13 @@ public class AreaPlayerDetector : NetworkBehaviour
         CleanNullColliders();
         PruneDisconnectedPlayers();
 
-        int totalConnected = GetTotalConnectedPlayerCount();
+        int totalRequired = GetTotalRequiredPlayerCount();
         int insideCount = _playerColliders.Count;
 
         PlayersInsideCount.value = insideCount;
-        TotalRequiredCount.value = totalConnected;
+        TotalRequiredCount.value = totalRequired;
 
-        bool allInside = totalConnected > 0 && insideCount >= totalConnected;
+        bool allInside = totalRequired > 0 && insideCount >= totalRequired;
 
         if (allInside && !AreAllPlayersInside.value)
         {
@@ -273,7 +277,7 @@ public class AreaPlayerDetector : NetworkBehaviour
             if (_enableDebugLogs)
             {
                 AppLog.Log(LogChannel.Match,
-                    $"[AreaPlayerDetector] All required players are INSIDE zone '{name}' ({insideCount}/{totalConnected})!", this);
+                    $"[AreaPlayerDetector] All required players are INSIDE zone '{name}' ({insideCount}/{totalRequired})!", this);
             }
 
             OnAllPlayersEntered?.Invoke();
@@ -284,7 +288,7 @@ public class AreaPlayerDetector : NetworkBehaviour
             if (_enableDebugLogs)
             {
                 AppLog.Log(LogChannel.Match,
-                    $"[AreaPlayerDetector] Players are no longer all inside zone '{name}' ({insideCount}/{totalConnected}).", this);
+                    $"[AreaPlayerDetector] Players are no longer all inside zone '{name}' ({insideCount}/{totalRequired}).", this);
             }
         }
 
@@ -293,26 +297,38 @@ public class AreaPlayerDetector : NetworkBehaviour
 
     private void CleanNullColliders()
     {
-        var deadPlayers = new List<PlayerID>();
+        _playersToRemove.Clear();
 
         foreach (var kvp in _playerColliders)
         {
-            kvp.Value.RemoveWhere(c => !c);
-            if (kvp.Value.Count == 0)
+            _deadCollidersBuffer.Clear();
+            foreach (var col in kvp.Value)
             {
-                deadPlayers.Add(kvp.Key);
+                if (!col)
+                    _deadCollidersBuffer.Add(col);
             }
+
+            for (int i = 0; i < _deadCollidersBuffer.Count; i++)
+            {
+                var deadCol = _deadCollidersBuffer[i];
+                kvp.Value.Remove(deadCol);
+                _colliderToPlayer.Remove(deadCol);
+            }
+
+            if (kvp.Value.Count == 0)
+                _playersToRemove.Add(kvp.Key);
         }
 
-        foreach (var playerId in deadPlayers)
+        for (int i = 0; i < _playersToRemove.Count; i++)
         {
+            var playerId = _playersToRemove[i];
             _playerColliders.Remove(playerId);
             OnPlayerExitedArea?.Invoke(playerId);
             OnPlayerLeft?.Invoke();
         }
     }
 
-    private int GetTotalConnectedPlayerCount()
+    private int GetTotalRequiredPlayerCount()
     {
         if (!NetworkManager.main || NetworkManager.main.isOffline)
             return 1;
@@ -327,13 +343,10 @@ public class AreaPlayerDetector : NetworkBehaviour
                 {
                     var p = activePlayers[i];
                     if (p && !p.IsDead)
-                    {
                         livingCount++;
-                    }
                 }
 
-                if (livingCount > 0)
-                    return livingCount;
+                return livingCount;
             }
         }
 
@@ -357,34 +370,33 @@ public class AreaPlayerDetector : NetworkBehaviour
         if (playerModule == null)
             return;
 
-        var activePlayers = playerModule.players;
-        var disconnected = new List<PlayerID>();
+        var connectedPlayers = playerModule.players;
+        _playersToRemove.Clear();
 
         foreach (var playerId in _playerColliders.Keys)
         {
-            bool isStillActive = false;
-            for (int i = 0; i < activePlayers.Count; i++)
+            bool stillConnected = false;
+            for (int i = 0; i < connectedPlayers.Count; i++)
             {
-                if (activePlayers[i] == playerId)
+                if (connectedPlayers[i] == playerId)
                 {
-                    isStillActive = true;
+                    stillConnected = true;
                     break;
                 }
             }
 
-            if (!isStillActive)
-            {
-                disconnected.Add(playerId);
-            }
+            if (!stillConnected)
+                _playersToRemove.Add(playerId);
         }
 
-        foreach (var playerId in disconnected)
+        for (int i = 0; i < _playersToRemove.Count; i++)
         {
+            var playerId = _playersToRemove[i];
             if (_playerColliders.TryGetValue(playerId, out var colliders))
             {
                 foreach (var col in colliders)
                 {
-                    if (col)
+                    if (!ReferenceEquals(col, null))
                         _colliderToPlayer.Remove(col);
                 }
 
@@ -395,10 +407,7 @@ public class AreaPlayerDetector : NetworkBehaviour
         }
     }
 
-    public bool IsPlayerInside(PlayerID playerId)
-    {
-        return _playerColliders.ContainsKey(playerId);
-    }
+    public bool IsPlayerInside(PlayerID playerId) => _playerColliders.ContainsKey(playerId);
 
     private void OnDisable()
     {
@@ -406,20 +415,21 @@ public class AreaPlayerDetector : NetworkBehaviour
         _playerColliders.Clear();
         _currentScanColliders.Clear();
         _collidersToRemove.Clear();
-    }
-    
-    public void Activate()
-    {
-        _isEnabled = true;  
-    }
-    
-    public void Deactivate()
-    {
-        _isEnabled = false;  
-    }
-    
-#if UNITY_EDITOR
+        _deadCollidersBuffer.Clear();
+        _playersToRemove.Clear();
 
+        if (IsServerAuthority && isSpawned)
+        {
+            PlayersInsideCount.value = 0;
+            AreAllPlayersInside.value = false;
+        }
+    }
+
+    public void Activate() => _isEnabled = true;
+
+    public void Deactivate() => _isEnabled = false;
+
+#if UNITY_EDITOR
     private void OnDrawGizmos()
     {
         var gizmoColor = AreAllPlayersInside.value
@@ -427,9 +437,7 @@ public class AreaPlayerDetector : NetworkBehaviour
             : (_playerColliders.Count > 0 ? new Color(1f, 0.9f, 0f, 0.35f) : new Color(0f, 0.7f, 1f, 0.2f));
 
         if (!_isEnabled)
-        {
             gizmoColor = new Color(1f, 0.0f, 0.0f, 0.35f);
-        }
 
         Gizmos.color = gizmoColor;
 

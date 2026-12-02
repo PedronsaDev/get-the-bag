@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using PrimeTween;
-using Project.Match;
 using Project.Core.UI;
+using Project.Match;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,8 +10,7 @@ namespace Project.UI.Match
 {
 public class RouteSelectionUI : InputBlockerUI
 {
-    [Header("References")] 
-    [SerializeField] private RouteSelectionEventChannel _routeSelectionEventChannel;
+    [Header("References")]
     [SerializeField] private CanvasGroup _canvasGroup;
     [SerializeField] private GameObject _rootContainer;
     [SerializeField] private List<RouteSelectionButtonUI> _routeButtons = new();
@@ -19,8 +18,8 @@ public class RouteSelectionUI : InputBlockerUI
     [SerializeField] private Button _closeButton;
     [SerializeField] private TMP_Text _selectedRouteLabel;
 
-    [Header("Visual Settings")] [SerializeField]
-    private float _fadeDuration = 0.3f;
+    [Header("Visual Settings")]
+    [SerializeField] private float _fadeDuration = 0.3f;
 
     private Tween _fadeTween;
     private LevelSelectorConsole _console;
@@ -34,16 +33,8 @@ public class RouteSelectionUI : InputBlockerUI
         if (!_canvasGroup)
             _canvasGroup = GetComponent<CanvasGroup>();
 
-        if (!_routeSelectionEventChannel)
-        {
-            _routeSelectionEventChannel =
-                Resources.Load<RouteSelectionEventChannel>(RouteSelectionEventChannel.ResourcePath);
-        }
-
         if (_routeButtons == null || _routeButtons.Count == 0)
-        {
             _routeButtons = new List<RouteSelectionButtonUI>(GetComponentsInChildren<RouteSelectionButtonUI>(true));
-        }
 
         foreach (var button in _routeButtons)
         {
@@ -67,9 +58,7 @@ public class RouteSelectionUI : InputBlockerUI
         }
 
         if (_rootContainer)
-        {
             _rootContainer.SetActive(false);
-        }
     }
 
     protected override void OnDestroy()
@@ -91,17 +80,13 @@ public class RouteSelectionUI : InputBlockerUI
 
     protected override void OnEnable()
     {
-        if (_routeSelectionEventChannel)
-            _routeSelectionEventChannel.OnConsoleInteracted += HandleConsoleInteracted;
-        
+        LevelSelectorConsole.OnConsoleInteracted += HandleConsoleInteracted;
         base.OnEnable();
     }
 
     protected override void OnDisable()
     {
-        if (_routeSelectionEventChannel)
-            _routeSelectionEventChannel.OnConsoleInteracted -= HandleConsoleInteracted;
-        
+        LevelSelectorConsole.OnConsoleInteracted -= HandleConsoleInteracted;
         base.OnDisable();
     }
 
@@ -114,15 +99,11 @@ public class RouteSelectionUI : InputBlockerUI
     private void HandleRouteButtonClicked(RouteSelectionButtonUI button)
     {
         if (_selectedRouteButton)
-        {
             _selectedRouteButton.MakeDeselected();
-        }
 
         _selectedRouteButton = button;
         if (_selectedRouteButton)
-        {
             _selectedRouteButton.MakeSelected();
-        }
 
         UpdateSelectionState();
     }
@@ -130,15 +111,13 @@ public class RouteSelectionUI : InputBlockerUI
     private void UpdateSelectionState()
     {
         if (_confirmButton)
-        {
             _confirmButton.interactable = _hasRouteSelected;
-        }
 
         if (_selectedRouteLabel)
         {
             _selectedRouteLabel.text = _hasRouteSelected
                 ? $"Selected: {_selectedRouteButton.DisplayName}"
-                : "Select a Destination";
+                : "Select a Job";
         }
     }
 
@@ -163,7 +142,7 @@ public class RouteSelectionUI : InputBlockerUI
         Hide();
         UnbindConsole();
     }
-    
+
     private void Show()
     {
         if (!_canvasGroup) return;
@@ -200,15 +179,9 @@ public class RouteSelectionUI : InputBlockerUI
         _canvasGroup.blocksRaycasts = false;
         _canvasGroup.interactable = false;
     }
-    
-    private void BindConsole(LevelSelectorConsole console)
-    {
-        _console = console;
-    }
 
-    private void UnbindConsole()
-    {
-        _console = null;
-    }
+    private void BindConsole(LevelSelectorConsole console) => _console = console;
+
+    private void UnbindConsole() => _console = null;
 }
 }

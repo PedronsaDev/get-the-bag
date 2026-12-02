@@ -1,5 +1,6 @@
 using System;
 using Cysharp.Threading.Tasks;
+using Project.Content;
 using Project.Logging;
 using Project.Networking.Scenes;
 using PurrNet;
@@ -24,9 +25,6 @@ public class LevelLaunchController : NetworkBehaviour
     [Header("Settings")]
     [Tooltip("Seconds of countdown once everyone is in position. 0 = load immediately.")]
     [SerializeField] private float _countdownSeconds = 5f;
-
-    [Tooltip("When on, the countdown also waits until every connected player is ready on the hub ready pad.")]
-    [SerializeField] private bool _requireAllReady;
 
     [Tooltip("Every connected player must stand inside this zone for the countdown to run. Leave empty for no location rule.")]
     [SerializeField] private AreaPlayerDetector _deployZone;
@@ -55,6 +53,9 @@ public class LevelLaunchController : NetworkBehaviour
     private bool IsServerAuthority =>
         isServer || (NetworkManager.main && NetworkManager.main.isServer) ||
         !NetworkManager.main || NetworkManager.main.isOffline;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics() => Instance = null;
 
     private void Awake()
     {
@@ -85,6 +86,10 @@ public class LevelLaunchController : NetworkBehaviour
     public static string DisplayName(string sceneName)
     {
         if (string.IsNullOrEmpty(sceneName)) return string.Empty;
+
+        var level = GameContent.FindLevel(sceneName);
+        if (level) return level.DisplayName;
+
         if (sceneName.StartsWith("Scene_")) sceneName = sceneName.Substring(6);
         return sceneName.Replace('_', ' ').ToUpperInvariant();
     }
@@ -134,13 +139,6 @@ public class LevelLaunchController : NetworkBehaviour
         if (_deployZone && !_deployZone.AreAllPlayersInside.value)
         {
             reason = $"Waiting for players in the deploy zone ({_deployZone.PlayersInsideCount.value}/{_deployZone.TotalRequiredCount.value})";
-            return false;
-        }
-
-        var ready = HubReadyState.Instance;
-        if (_requireAllReady && ready && !ready.AllReady)
-        {
-            reason = $"Waiting for players to ready up ({ready.ReadyCount}/{ready.TotalCount})";
             return false;
         }
 

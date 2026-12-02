@@ -126,6 +126,14 @@ public class LevelReadyGate : NetworkBehaviour
     {
         if (Phase.value != LevelPhase.Loading) return;
 
+        // When a level scene is played directly in the Editor, OnSpawned runs before the local host-client joins players.
+        if (_expected.Count == 0 && networkManager.playerModule != null && networkManager.playerModule.players.Count > 0)
+        {
+            foreach (var p in networkManager.playerModule.players)
+                _expected.Add(p);
+            ExpectedCount.value = _expected.Count;
+        }
+
         foreach (var p in _expected)
         {
             if (ReadyPlayers.Contains(p)) continue;

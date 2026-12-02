@@ -1,7 +1,6 @@
 using Project.Logging;
 using Project.Persistence;
 using Project.Player.Profile;
-using PurrNet;
 
 namespace Project.Match
 {
@@ -10,8 +9,7 @@ internal static class RaidPayoutDeposit
 {
     public static void DepositForLocalPlayer(RaidResults results)
     {
-        PlayerID local = NetworkManager.main ? NetworkManager.main.localPlayer : default;
-        if (!results.TryGetPlayer(local, out var me) || me.Share <= 0)
+        if (!results.TryGetLocalPlayer(out var me) || me.Share <= 0)
             return;
 
         var profile = PlayerProfileManager.Instance;

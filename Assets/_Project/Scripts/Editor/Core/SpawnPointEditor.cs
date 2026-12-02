@@ -276,8 +276,10 @@ namespace Project.Core.Editor
                 }
             }
 
-            Debug.Log($"[SpawnPoint] Validated {allPoints.Length} spawn points in scene: " +
-                      $"{validCount} Valid, {obstructedCount} Obstructed, {floatingCount} Floating/Unstable, {disabledCount} Disabled.");
+            AppLog.Log(LogChannel.Editor,
+                $"[SpawnPoint] Validated {allPoints.Length} spawn points in scene: " +
+                $"{validCount} Valid, {obstructedCount} Obstructed, {floatingCount} Floating/Unstable, {disabledCount} Disabled.",
+                target);
 
             UpdateStatusCard();
             SceneView.RepaintAll();
@@ -301,7 +303,7 @@ namespace Project.Core.Editor
                 }
             }
 
-            Debug.Log($"[SpawnPoint] Disabled {disabledCount} invalid spawn points in the scene.");
+            AppLog.Log(LogChannel.Editor, $"[SpawnPoint] Disabled {disabledCount} invalid spawn points in the scene.", target);
             SyncScenePlayerSpawnerInternal();
             UpdateStatusCard();
             SceneView.RepaintAll();
@@ -317,7 +319,7 @@ namespace Project.Core.Editor
             var spawner = FindAnyObjectByType<PurrNet.PlayerSpawner>();
             if (spawner == null)
             {
-                Debug.LogWarning("[SpawnPoint] No PurrNet.PlayerSpawner found in active scene to synchronize.");
+                AppLog.LogWarning(LogChannel.Editor, "[SpawnPoint] No PurrNet.PlayerSpawner found in active scene to synchronize.");
                 return;
             }
 
@@ -326,7 +328,7 @@ namespace Project.Core.Editor
 
             if (spawnPointsProp == null)
             {
-                Debug.LogError("[SpawnPoint] Failed to locate 'spawnPoints' serialized property on PlayerSpawner.");
+                AppLog.LogError(LogChannel.Editor, "[SpawnPoint] Failed to locate 'spawnPoints' serialized property on PlayerSpawner.", spawner);
                 return;
             }
 

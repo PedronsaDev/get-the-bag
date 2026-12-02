@@ -1,10 +1,10 @@
 using System.Text;
 using Project.Content;
+using Project.Core.UI;
 using Project.Definitions.Loot;
 using Project.Logging;
 using Project.Match;
 using Project.Player.Profile;
-using PurrNet;
 using TMPro;
 using UnityEngine;
 
@@ -14,11 +14,15 @@ namespace Project.UI.Match
 /// Post-raid results panel. Fills every text at once when <see cref="RaidEventChannel.OnResultsReady"/> fires,
 /// updates the return countdown, and hides when the loading screen appears.
 /// </summary>
-public class RaidResultsUI : MonoBehaviour
+public class RaidResultsUI : MonoBehaviour, IInputBlocker
 {
     [Header("References")]
     [SerializeField] private RaidEventChannel _raidEventChannel;
     [SerializeField] private CanvasGroup _canvasGroup;
+
+    [Header("Input")]
+    [Tooltip("Registers with UIBlockerSystem while visible so gameplay actions stay blocked and the cursor unlocks for host actions.")]
+    [SerializeField] private bool _blockInputWhileVisible = true;
 
     [Header("Texts")]
     [SerializeField] private TMP_Text _outcomeText;
@@ -37,13 +41,14 @@ public class RaidResultsUI : MonoBehaviour
     [SerializeField] private string _timedOutHeader = "OUT OF TIME";
     [SerializeField] private string _noDataHeader = "RAID OVER";
 
-    [Header("Alarm reasons, indexed by the AI's AlarmReason: GuardAlerted, BodyFound, CivilianCall, CivilianKilled")]
+    [Header("Alarm reasons, indexed by the AI's AlarmReason: GuardAlerted, BodyFound, CivilianCall, CivilianKilled, CivilianEscaped")]
     [SerializeField] private string[] _alarmReasonTexts =
     {
         "A guard raised the alarm",
         "A body was found",
         "A civilian called the police",
-        "A civilian was killed"
+        "A civilian was killed",
+        "A civilian escaped and alerted the police"
     };
     [SerializeField] private string _unknownAlarmReasonText = "The alarm was raised";
     [SerializeField] private string _noAlarmText = "No alarm raised";
@@ -51,6 +56,14 @@ public class RaidResultsUI : MonoBehaviour
     private bool _visible;
     private int _shownRunId;
     private int _shownReturnSeconds = -1;
+
+    string IInputBlocker.BlockerId => nameof(RaidResultsUI);
+    bool IInputBlocker.BlocksMovement => true;
+    bool IInputBlocker.BlocksLook => true;
+    bool IInputBlocker.BlocksActions => true;
+    bool IInputBlocker.UnlocksCursor => true;
+    bool IInputBlocker.ClosesOnCancel => false;
+    void IInputBlocker.Close() => Hide();
 
     private void Awake()
     {
@@ -66,7 +79,10 @@ public class RaidResultsUI : MonoBehaviour
     private void OnEnable()
     {
         if (_raidEventChannel)
+        {
             _raidEventChannel.OnResultsReady += HandleResultsReady;
+            _raidEventChannel.OnRaidManagerUpdated += HandleRaidManagerUpdated;
+        }
 
         var raid = RaidManager.Instance;
         if (raid && raid.Results.value.IsValid)
@@ -76,7 +92,18 @@ public class RaidResultsUI : MonoBehaviour
     private void OnDisable()
     {
         if (_raidEventChannel)
+        {
             _raidEventChannel.OnResultsReady -= HandleResultsReady;
+            _raidEventChannel.OnRaidManagerUpdated -= HandleRaidManagerUpdated;
+        }
+
+        _shownRunId = 0;
+        SetVisible(false);
+    }
+
+    private void OnDestroy()
+    {
+        UIBlockerSystem.Unregister(this);
     }
 
     private void Update()
@@ -85,6 +112,7 @@ public class RaidResultsUI : MonoBehaviour
 
         if (LevelLoadingStatus.IsShowing)
         {
+            _shownRunId = 0;
             Hide();
             return;
         }
@@ -93,6 +121,24 @@ public class RaidResultsUI : MonoBehaviour
     }
 
     public void Hide() => SetVisible(false);
+
+    /// <summary>Host-only HUD hook for an optional "Return to Hideout" button on the results panel.</summary>
+    public void RequestReturnToHub()
+    {
+        var raid = RaidManager.Instance;
+        if (raid)
+            raid.ReturnToHub();
+    }
+
+    private void HandleRaidManagerUpdated(RaidManager raid)
+    {
+        if (!raid || !raid.IsResolved)
+        {
+            _shownRunId = 0;
+            if (_visible)
+                Hide();
+        }
+    }
 
     private void HandleResultsReady(RaidResults results)
     {
@@ -112,8 +158,7 @@ public class RaidResultsUI : MonoBehaviour
     {
         ClearTexts();
 
-        PlayerID local = NetworkManager.main ? NetworkManager.main.localPlayer : default;
-        bool hasPlayer = results.TryGetPlayer(local, out var me);
+        bool hasPlayer = results.TryGetLocalPlayer(out var me);
 
         SetText(_outcomeText, hasPlayer ? HeaderFor(results.Outcome, me.Extracted) : _noDataHeader);
         if (hasPlayer)
@@ -250,9 +295,17 @@ public class RaidResultsUI : MonoBehaviour
     private void SetVisible(bool visible)
     {
         _visible = visible;
-        _canvasGroup.alpha = visible ? 1f : 0f;
-        _canvasGroup.blocksRaycasts = visible;
-        _canvasGroup.interactable = visible;
+        if (_canvasGroup)
+        {
+            _canvasGroup.alpha = visible ? 1f : 0f;
+            _canvasGroup.blocksRaycasts = visible;
+            _canvasGroup.interactable = visible;
+        }
+
+        if (visible && _blockInputWhileVisible)
+            UIBlockerSystem.Register(this);
+        else
+            UIBlockerSystem.Unregister(this);
     }
 
 #if UNITY_EDITOR

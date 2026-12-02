@@ -4,77 +4,92 @@ using Project.Content;
 using Project.Logging;
 using Project.Networking.Bootstrapping;
 using UnityEngine;
-using Project.Game;
+using UnityEngine.SceneManagement;
 
 namespace Project.Bootstrap
 {
 public static class GameBootstrap
 {
-    private static UniTaskCompletionSource _ready;
     public static bool IsReady { get; private set; }
+    private static bool _initialSessionStarted;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
-        _ready = new UniTaskCompletionSource();
         IsReady = false;
+        _initialSessionStarted = false;
     }
 
-    public static UniTask WaitUntilReadyAsync() => _ready.Task;
-
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static async UniTaskVoid OnStartBootstrap()
+    private static void OnStartBootstrap()
     {
-        NetworkStartupGate.Configure(WaitUntilReadyAsync,
-            () => IsReady && GameLifetime.Instance && !GameLifetime.Instance.IsStopping && GameContent.IsLoaded);
+        if (SceneBootstrapper.IsTestRunnerScene)
+            return;
+
         if (!GameLifetime.Instance)
             new GameObject("GameLifetime").AddComponent<GameLifetime>();
+
         try
         {
-            if (!GameLifetime.Instance || GameLifetime.Instance.IsStopping)
-                throw new OperationCanceledException("Startup interrupted by shutdown.");
             bool directPlay = SceneBootstrapper.IsDirectPlayScene;
             if (!directPlay || SceneBootstrapper.AutoBootstrapEnabled)
                 SceneBootstrapper.EnsureCoreServices();
 
             GameLifetime.Instance.ConfigureSessionShutdown(StopSessionAsync);
-            await UniTask.Yield();
-            await GameContent.InitializeRegistriesAsync();
-            if (!GameLifetime.Instance || GameLifetime.Instance.IsStopping)
-                throw new OperationCanceledException("Startup interrupted by shutdown.");
-            IsReady = true;
-            _ready.TrySetResult();
-
-            StartNetworkSession(directPlay);
-        }
-        catch (OperationCanceledException)
-        {
-            _ready.TrySetCanceled();
+            IsReady = GameContent.Initialize();
         }
         catch (Exception exception)
         {
             IsReady = false;
-            _ready.TrySetException(exception);
             AppLog.LogException(LogChannel.General, exception);
         }
     }
 
-    private static void StartNetworkSession(bool directPlay)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void OnAfterInitialSceneLoad()
+    {
+        if (SceneBootstrapper.IsTestRunnerScene || !IsReady || _initialSessionStarted)
+            return;
+
+        _initialSessionStarted = true;
+        StartInitialFlow();
+    }
+
+    private static void StartInitialFlow()
     {
         var manager = PurrNet.NetworkManager.main;
-        if (!manager || !manager.TryGetComponent<ConnectionStarter>(out var starter)) return;
+        if (!manager || !manager.TryGetComponent<ConnectionStarter>(out var starter))
+            return;
 
-        if (!directPlay)
+        string activeScene = SceneManager.GetActiveScene().name;
+
+        // Cold boot from Scene_Bootstrap: bypass intro for Steam launch invites or Editor fast-boot.
+        if (activeScene == SceneBootstrapper.BootstrapSceneName)
         {
-            starter.StartSession();
+            if (starter.TryStartFromLaunchInvite())
+                return;
+
+            if (SceneBootstrapper.SkipIntroInEditor ||
+                !Application.CanStreamedLevelBeLoaded(SceneBootstrapper.IntroSceneName))
+            {
+                starter.HostSolo();
+                return;
+            }
+
+            SceneManager.LoadScene(SceneBootstrapper.IntroSceneName);
             return;
         }
 
-        if (!SceneBootstrapper.AutoBootstrapEnabled) return;
+        // Direct Play on Scene_Intro: wait on the title screen unless launched via Steam invite.
+        if (activeScene == SceneBootstrapper.IntroSceneName)
+        {
+            starter.TryStartFromLaunchInvite();
+            return;
+        }
 
-        var quickPlay = UnityEngine.Object.FindAnyObjectByType<QuickPlayBootstrapper>();
-        if (quickPlay) quickPlay.StartConfiguredMode();
-        else starter.StartEditorSession();
+        // Direct Play on a gameplay/hub scene in Editor: host or join over local UDP immediately.
+        if (SceneBootstrapper.AutoBootstrapEnabled)
+            starter.StartEditorSession();
     }
 
     private static async UniTask StopSessionAsync()

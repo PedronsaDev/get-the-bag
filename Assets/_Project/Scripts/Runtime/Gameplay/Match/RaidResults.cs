@@ -63,5 +63,20 @@ public struct RaidResults : IPackedAuto
         result = default;
         return false;
     }
+
+    public bool TryGetLocalPlayer(out RaidPlayerResult result)
+    {
+        var net = NetworkManager.main;
+        if (net && !net.isOffline)
+            return TryGetPlayer(net.localPlayer, out result);
+
+        if (TryGetPlayer(PlayerID.Server, out result))
+            return true;
+
+        if (net && TryGetPlayer(net.localPlayer, out result))
+            return true;
+
+        return TryGetPlayer(default, out result);
+    }
 }
 }

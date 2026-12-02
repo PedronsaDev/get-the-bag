@@ -6,6 +6,8 @@ namespace Project.Core.Editor
 {
 internal static class SpawnPointGizmos
 {
+    private static GUIStyle _labelStyle;
+
     [DrawGizmo(GizmoType.Selected | GizmoType.NonSelected)]
     private static void Draw(SpawnPoint point, GizmoType type)
     {
@@ -103,19 +105,15 @@ internal static class SpawnPointGizmos
             }
         }
 
-        var labelStyle = new GUIStyle
+        _labelStyle ??= new GUIStyle
         {
-            normal = { textColor = mainColor },
             fontSize = 12,
             fontStyle = FontStyle.Bold,
             alignment = TextAnchor.MiddleCenter
         };
+        _labelStyle.normal.textColor = mainColor;
 
-        string labelText = $"{point.gameObject.name}";
-        UnityEditor.Handles.Label(topSphere + (up * 1f), labelText, labelStyle);
-
-
+        UnityEditor.Handles.Label(topSphere + (up * 1f), point.gameObject.name, _labelStyle);
     }
-
 }
 }

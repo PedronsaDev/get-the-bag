@@ -1,6 +1,6 @@
 using PrimeTween;
-using Project.Core;
 using Project.Core.UI;
+using Project.Match;
 using UnityEngine;
 using UnityEngine.Serialization;
 
@@ -11,7 +11,6 @@ public class TransitionUI : InputBlockerUI
     [Header("References")]
     [SerializeField] private GameObject _rootContainer;
     [SerializeField] private CanvasGroup _canvasGroup;
-    [SerializeField] private TransitionEventChannel _transitionEvents;
 
     [Header("Settings")]
     [Tooltip("Seconds to fade in. Scene loading waits for this, so keep it short.")]
@@ -26,17 +25,20 @@ public class TransitionUI : InputBlockerUI
     {
         base.OnEnable();
 
-        _transitionEvents.FadeInSeconds = _fadeInDuration;
-        _transitionEvents.OnTransitionStarted += HandleTransitionStarted;
-        _transitionEvents.OnTransitionCompleted += HandleTransitionCompleted;
+        LevelLoadingStatus.FadeInSeconds = _fadeInDuration;
+        LevelLoadingStatus.OnShown += HandleTransitionStarted;
+        LevelLoadingStatus.OnHidden += HandleTransitionCompleted;
+
+        if (LevelLoadingStatus.IsShowing)
+            Open();
     }
 
     protected override void OnDisable()
     {
-        base.OnDisable();
+        LevelLoadingStatus.OnShown -= HandleTransitionStarted;
+        LevelLoadingStatus.OnHidden -= HandleTransitionCompleted;
 
-        _transitionEvents.OnTransitionStarted -= HandleTransitionStarted;
-        _transitionEvents.OnTransitionCompleted -= HandleTransitionCompleted;
+        base.OnDisable();
     }
 
     private void HandleTransitionStarted() => Open();
@@ -57,16 +59,23 @@ public class TransitionUI : InputBlockerUI
 
     private void Hide()
     {
+        if (!_canvasGroup) return;
+
         _canvasGroup.interactable = false;
         _canvasGroup.blocksRaycasts = false;
 
         _fade.Stop();
         _fade = Tween.Alpha(_canvasGroup, _canvasGroup.alpha, 0f, _fadeOutDuration, useUnscaledTime: true)
-            .OnComplete(() => _rootContainer.SetActive(false));
+            .OnComplete(() =>
+            {
+                if (_rootContainer) _rootContainer.SetActive(false);
+            });
     }
 
     private void Show()
     {
+        if (!_canvasGroup || !_rootContainer) return;
+
         bool wasHidden = !_rootContainer.activeSelf;
         _rootContainer.SetActive(true);
 
